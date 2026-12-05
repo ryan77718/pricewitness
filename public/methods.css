@@ -21,3 +21,9 @@
 .ledger {margin-top:12px}
 .site-foot a {color:inherit;margin-left:14px}
 @media (max-width:560px) {.methods .dictionary td:first-child {width:auto}.methods table {font-size:13px}}
+/* The header band is dark, so its link is light. */
+.mast .back-link {color:#f3e9db}
+.mast .back-link:hover {color:#fff}
+.methods .short-version {border:1px solid #cbd0c1;background:#f3f5ee;border-radius:6px;padding:16px 20px;margin:18px 0 8px}
+.methods .short-version h2 {margin:0 0 8px;font-size:20px}
+.methods .short-version ul {margin:0}

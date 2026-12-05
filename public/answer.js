@@ -14,6 +14,8 @@ export const thingFor = category => things[category] || "item";
 const who = n => n === 1 ? "1 person" : n.toLocaleString("en-US") + " people";
 const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
 const span = (low, high, format) => low === high ? format(low) : format(low) + "–" + format(high);
+// Prices far from the middle are left out of the answer (the server drops them: farFromMiddle in data.js). The words say so.
+export const farOffWords = n => n ? plural(n, "price") + " far from the others " + (n === 1 ? "is" : "are") + " left out" : "";
 
 // The prices most people saw. With fewer than 10 prices, every price counts.
 export function usualRange(stats) {
@@ -54,25 +56,32 @@ export function whenPhrase(stats, now = Date.now()) {
 // The answer in plain words. It says what people saw, never why a company charged it.
 export function answerWords(stats, cents, format, now = Date.now()) {
   const answer = answerFor(stats, cents), thing = thingFor(stats.category), when = whenPhrase(stats, now);
+  const farOff = stats.farOff || 0;
   if (answer.color === "gray") {
-    const others = stats.people;
+    const others = stats.people, saw = (stats.low === stats.high ? format(stats.low) : format(stats.low) + " to " + format(stats.high));
+    // With prices left out, everyone who checked is still counted, and the answer says how many prices are close together.
     const seen = !others ? "No one else has checked this " + (when || "yet") + "." :
+      farOff ? who(others + farOff) + " checked this" + (when ? " " + when : "") + ". " + (others === 1 ? "1 of them" : others + " of them") +
+        " saw " + saw + "; " + (farOff === 1 ? "the other saw a price" : "the other " + farOff + " saw prices") + " far from that, left out." :
       "Only " + (others === 1 ? "1 other person" : others + " other people") + " checked this" + (when ? " " + when : "") + ". " +
-      "They saw " + (stats.low === stats.high ? format(stats.low) : format(stats.low) + " to " + format(stats.high)) + ".";
+      "They saw " + saw + ".";
     return {...answer, label: "Not enough yet", headline: "Not enough prices yet to compare.",
-      detail: seen + " An answer needs at least " + MIN_PEOPLE + " other people. Ask a friend to check the same " + thing + " now. It takes about 10 seconds."};
+      detail: seen + " An answer needs at least " + MIN_PEOPLE + " other people" + (farOff ? " with prices close to each other" : "") +
+        ". Ask a friend to check the same " + thing + " now. It takes about 10 seconds."};
   }
   const {range} = answer;
   const count = stats.scope?.kind === "example" ? stats.n + " example prices" : who(stats.people);
   const others = (range.most ? "Most others: " : "Others: ") + span(range.low, range.high, format) + " (" + count + (when ? ", " + when : "") + ").";
+  // Said last, so "That's ... more" still follows the prices it is about.
+  const leftOut = farOff ? " " + farOffWords(farOff) + "." : "";
   const mine = "You: " + format(cents) + ". ";
   if (answer.key === "more") {
     const [from, to] = answer.more;
     return {...answer, label: "More than most", headline: "Others saw lower prices for the same " + thing + ".",
-      detail: mine + others + " That's " + span(from, to, format) + " more."};
+      detail: mine + others + " That's " + span(from, to, format) + " more." + leftOut};
   }
-  if (answer.key === "less") return {...answer, label: "Lower than most", headline: "Your price is lower than " + (range.most ? "most others saw." : "others saw."), detail: mine + others};
-  return {...answer, label: "About the same", headline: "Your price is about what others saw.", detail: mine + others};
+  if (answer.key === "less") return {...answer, label: "Lower than most", headline: "Your price is lower than " + (range.most ? "most others saw." : "others saw."), detail: mine + others + leftOut};
+  return {...answer, label: "About the same", headline: "Your price is about what others saw.", detail: mine + others + leftOut};
 }
 
 // How sure is this? Points for how many people, how close in time they checked and how many sent proof.

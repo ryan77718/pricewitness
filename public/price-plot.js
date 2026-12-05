@@ -81,7 +81,7 @@ export function cheaperCount(bands, cents) {
  * answer screen, which also stays on the device.
  */
 export function mountPricePlot(container, snapshot, onSelectBand, onCheck) {
-  const {currency = "USD", count = 0, low, median, high, bins = [], edges = [], examples = false} = snapshot;
+  const {currency = "USD", count = 0, low, median, high, bins = [], edges = [], examples = false, farOff = 0} = snapshot;
   const root = makeElement("section", "pw-plot");
   const plotId = "price-plot-" + ++nextPlotId;
   root.setAttribute("aria-labelledby", plotId + "-title");
@@ -178,7 +178,12 @@ export function mountPricePlot(container, snapshot, onSelectBand, onCheck) {
       pair.append(receipt);
     }
   }
+  // The low and high here are the ends of the gap; prices far from the others still show under "All prices".
+  const pairNote = makeElement("p", "pw-plot__note",
+    "Leaves out " + farOff + " price" + (farOff === 1 ? "" : "s") + " far from the others. They still show under All prices.");
+  pairNote.hidden = true;
   evidence.append(pair);
+  if (farOff && edges.length) evidence.append(pairNote);
   const switcher = makeElement("div","pw-plot__switch");
   switcher.setAttribute("role","group");
   switcher.setAttribute("aria-label","Comparison view");
@@ -192,6 +197,7 @@ export function mountPricePlot(container, snapshot, onSelectBand, onCheck) {
     control.addEventListener("click",()=>{
       chart.hidden = index===1;
       pair.hidden = index===0;
+      pairNote.hidden = index===0;
       label.textContent = index===0 && high>low ? "Slide or type your price" : "Type your price";
       for (const item of switcher.children) item.setAttribute("aria-pressed",String(item===control));
     });

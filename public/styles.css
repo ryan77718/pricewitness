@@ -307,3 +307,26 @@
 .evidence-summary p:last-child {margin:0}
 .site-foot a {color:inherit;font-size:12px}
 @media(max-width:420px){.setup-grid {grid-template-columns:1fr}}
+/* First visit (Dec 2026): words under the phone search icon, a "You" button, and one Check button on the home page. */
+.nav-short,.profile-text {display:none}
+.mast .profile {width:auto;height:35px;padding:0 12px 0 9px;gap:6px;border-radius:18px;display:flex;align-items:center;color:#faf9f3;font-size:.82rem;font-weight:600}
+.mast .profile-text {display:inline}
+body.home .mast .report-btn {display:none}
+@media (max-width:520px) {
+  .mast .nav[data-act=find] {flex-direction:column;justify-content:center;width:auto;padding:0 8px;gap:3px}
+  .mast .nav[data-act=find] .nav-long {display:none}
+  .mast .nav[data-act=find] .nav-short {display:block;font-size:10px;font-weight:600;line-height:1}
+  .mast .profile {height:32px;padding:0 10px 0 8px}
+}
+/* Optional details fold away on the add-a-price forms. */
+.modal-body .add-details {border:1px solid var(--line);border-radius:4px;padding:10px 12px;background:#fafbf6}
+.modal-body .add-details > summary {font-size:13px}
+.modal-body .add-details[open] > summary {margin-bottom:12px}
+.list-way {margin-top:12px}
+/* A price far from the others, and a reported comment. */
+.odd-chip {display:inline-block;margin:0 6px 3px 0;font:600 9.5px var(--mono);text-transform:uppercase;letter-spacing:.5px;border:1px solid #e0b49a;border-radius:3px;padding:1px 5px;color:#8a3d1c;background:#fbefe6}
+.reported-note {font-size:11px;color:var(--muted)}
+.comment-row .text-btn {margin-left:6px}
+/* Prices far from the others are left out of the gap: a short note under the list range and the home headline. */
+.range-note {display:block;margin-top:2px;font:11px/1.3 var(--sans);color:var(--muted);white-space:normal}
+.far-note {margin:-4px 0 8px;font-size:.82rem;color:var(--muted)}

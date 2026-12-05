@@ -7,8 +7,8 @@ const rows = [
         "Black · New · Sold by the marketplace",
         24999,
         29999,
-        "Signed out · Desktop",
-        "Paid member account · Mobile app"
+        "Signed out · Computer",
+        "Paid member account · Phone app"
     ],
     [
         "flight",
@@ -18,7 +18,7 @@ const rows = [
         "JFK to LAX · Flight 527 · Dec 12 · Economy, one way",
         24900,
         31900,
-        "Guest checkout · Web",
+        "Guest checkout · Website",
         "Loyalty member · App"
     ],
     [
@@ -41,7 +41,7 @@ const rows = [
         18400,
         21800,
         "Member rate · App",
-        "Signed out · Web"
+        "Signed out · Website"
     ],
     [
         "coffee",
@@ -51,8 +51,8 @@ const rows = [
         "Black · Machine only · Standard delivery",
         9999,
         12999,
-        "Rewards member · Web",
-        "Signed out · Web"
+        "Rewards member · Website",
+        "Signed out · Website"
     ],
     [
         "music",
@@ -73,8 +73,8 @@ const rows = [
         "Black · Ad-supported · New · Sold by the marketplace",
         13999,
         15999,
-        "Member offer · Web",
-        "Signed out · Web"
+        "Member offer · Website",
+        "Signed out · Website"
     ],
     [
         "charger",
@@ -84,7 +84,7 @@ const rows = [
         "One port · White · Sold by the maker",
         1599,
         1999,
-        "Coupon applied · Web",
+        "Coupon applied · Website",
         "Regular price · App"
     ],
     [
@@ -95,8 +95,8 @@ const rows = [
         "ATL to BOS · Flight 742 · Dec 14 · Economy, one way",
         19800,
         23800,
-        "Guest checkout · Web",
-        "Member search · Web"
+        "Guest checkout · Website",
+        "Member search · Website"
     ],
     [
         "mouse",
@@ -107,7 +107,7 @@ const rows = [
         2199,
         2999,
         "Rewards offer · App",
-        "Signed out · Web"
+        "Signed out · Website"
     ],
     [
         "ride2",
@@ -117,7 +117,7 @@ const rows = [
         "Chicago Union Station to Navy Pier · Standard · 4:00 PM",
         1840,
         2310,
-        "Standard account · Web",
+        "Standard account · Website",
         "Standard account · App"
     ]
 ];
@@ -129,7 +129,7 @@ function exampleQuotes(id, low, high, contextLow, contextHigh, created) {
     if (id !== "headphones") return [quote(low,contextLow,1), quote(high,contextHigh,2)];
     // A fixed, clearly labeled teaching dataset. These are never mixed with shopper reports.
     const quantities = [2,1,3,4,6,9,12,15,17,14,10,7,5,4,2,1];
-    const contexts = ["Signed out · Desktop", "Signed in · Mobile app", "Member offer · Web", "Signed in · Desktop"];
+    const contexts = ["Signed out · Computer", "Signed in · Phone app", "Member offer · Website", "Signed in · Computer"];
     const reports = [];
     quantities.forEach((n,band) => {
         const amount = low + Math.round((high-low)*band/(quantities.length-1)/100)*100;

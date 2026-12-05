@@ -115,9 +115,9 @@ test("the answer read returns only other people's prices, never the viewer's own
   assert.equal(mine.timed, false);
   assert.equal(mine.spanDays, 1);
   assert.ok(!JSON.stringify(mine).includes("other-0"));
+  // A visitor sees the $99 too, but it is far from the others (over 3 times the middle), so the answer leaves it out.
   const visitor = (await call("/api/community", "", null, {mode:"answer", id:thread})).answer;
-  assert.equal(visitor.n, 4);
-  assert.equal(visitor.high, 9900);
+  assert.deepEqual([visitor.n, visitor.farOff, visitor.high], [3, 1, 449]);
   assert.equal((await call("/api/community", "", null, {mode:"answer", id:"missing"})).status, 404);
   const example = (await call("/api/community", "", null, {mode:"answer", id:"example-ride"})).answer;
   assert.ok(example.examples);
@@ -129,9 +129,9 @@ test("the answer read returns only other people's prices, never the viewer's own
   assert.equal(item.quotes.filter(q => q.own).length, 3);
   assert.ok(item.quotes.filter(q => q.own).every(q => q.alias === "Anonymous shopper"));
   // One person adding many prices still counts once, with their newest price.
-  for (let i = 0; i < 12; i++) await add("repeater", "r" + i, 20000 + i);
+  for (let i = 0; i < 12; i++) await add("repeater", "r" + i, 460 + i);
   const after = (await call("/api/community", "me", null, {mode:"answer", id:thread})).answer;
-  assert.deepEqual([after.n, after.people, after.high], [4, 4, 20011]);
+  assert.deepEqual([after.n, after.people, after.high], [4, 4, 471]);
 });
 
 test("ride answers gather the same offer from nearby windows and round other people's times", async t => {

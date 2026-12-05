@@ -2,6 +2,9 @@
 const BOARD_SIZE = 10;
 const RECORDS_PER_PAGE = 12;
 const BIN_COUNT = 16;
+// A comment reported by this many different people is hidden from everyone but its author, and leaves every comment count.
+export const HIDE_AFTER_REPORTS = 3;
+const commentShown = alias => `((SELECT COUNT(*) FROM comment_reports cr WHERE cr.comment=${alias}.id)<${HIDE_AFTER_REPORTS})`;
 
 function pageNumber(value) {
   const n = Number(value || 0);
@@ -17,11 +20,21 @@ const metricsSQL = `
  (SELECT MIN(cents) FROM observations o WHERE o.thread=t.id) AS low,
  (SELECT MAX(cents) FROM observations o WHERE o.thread=t.id) AS high,
  (SELECT MAX(seen) FROM observations o WHERE o.thread=t.id) AS lastSeen,
- (SELECT COUNT(*) FROM comments c WHERE c.thread=t.id) AS replies,
+ (SELECT AVG(cents) FROM (SELECT cents, ROW_NUMBER() OVER (ORDER BY cents) AS rn, COUNT(*) OVER () AS k
+   FROM observations o WHERE o.thread=t.id) WHERE rn IN ((k+1)/2,(k+2)/2)) AS median,
+ (SELECT COUNT(*) FROM comments c WHERE c.thread=t.id AND ${commentShown("c")}) AS replies,
  (SELECT COUNT(*) FROM reactions r WHERE r.thread=t.id AND r.kind='like') AS votes`;
+// The gap ("$X apart") leaves out prices far from the middle (farFromMiddle in public/data.js): they stay listed, labelled.
+// gapSQL reads count and median from a subquery named x.
+const farSQL = x => `(${x}.count>=${ODD_FROM} AND ${x}.median>0 AND (o.cents>${x}.median*${ODD_RATIO} OR o.cents*${ODD_RATIO}<${x}.median))`;
+const gapSQL = x => `
+ (SELECT MIN(cents) FROM observations o WHERE o.thread=${x}.id AND NOT ${farSQL(x)}) AS gapLow,
+ (SELECT MAX(cents) FROM observations o WHERE o.thread=${x}.id AND NOT ${farSQL(x)}) AS gapHigh,
+ (SELECT COUNT(*) FROM observations o WHERE o.thread=${x}.id AND ${farSQL(x)}) AS farOff`;
 function asSummary(row) {
-  const percent = row.low > 0 ? Math.round((row.high-row.low)/row.low*100) : null;
-  return {...row, percent, saved:!!row.saved, liked:!!row.liked};
+  const gapLow = row.gapLow ?? row.low, gapHigh = row.gapHigh ?? row.high;
+  const percent = gapLow > 0 ? Math.round((gapHigh-gapLow)/gapLow*100) : null;
+  return {...row, gapLow, gapHigh, farOff:row.farOff||0, percent, saved:!!row.saved, liked:!!row.liked};
 }
 async function sampleSummaries(db, owner) {
   const ids = examples.map(e=>e.id);
@@ -29,14 +42,14 @@ async function sampleSummaries(db, owner) {
   const [reactions, comments] = await db.batch([
     db.prepare(`SELECT thread, SUM(kind='like') AS votes, MAX(owner=? AND kind='like') AS liked,
       MAX(owner=? AND kind='save') AS saved FROM reactions WHERE thread IN (${slots}) GROUP BY thread`).bind(owner,owner,...ids),
-    db.prepare(`SELECT thread, COUNT(*) AS replies, MAX(owner=?) AS mine FROM comments WHERE thread IN (${slots}) GROUP BY thread`).bind(owner,...ids)
+    db.prepare(`SELECT thread, SUM(${commentShown("c")}) AS replies, MAX(owner=?) AS mine FROM comments c WHERE thread IN (${slots}) GROUP BY thread`).bind(owner,...ids)
   ]);
   const flags = new Map(reactions.results.map(r=>[r.thread,r]));
   const counts = new Map(comments.results.map(r=>[r.thread,r]));
   return examples.map(t=>{
     const {quotes,comments, ...base} = t;
-    const {low,high}=spread(t);
-    return asSummary({...base, low, high, count:quotes.length, shoppers:quotes.length, lastSeen:t.created.slice(0,10), replies:0, ...flags.get(t.id), ...counts.get(t.id)});
+    const {low,high,median,gapLow,gapHigh,farOff}=spread(t);
+    return asSummary({...base, low, high, median, gapLow, gapHigh, farOff, count:quotes.length, shoppers:quotes.length, lastSeen:t.created.slice(0,10), replies:0, ...flags.get(t.id), ...counts.get(t.id)});
   });
 }
 function applySearch(params,owner) {
@@ -59,22 +72,22 @@ function applySearch(params,owner) {
 async function readBoard(db,owner,params) {
   const filter=applySearch(params,owner);
   const sort=params.get("sort")||"newest";
-  const order={newest:"created DESC",gap:"CASE WHEN low>0 THEN (high-low)*1.0/low ELSE -1 END DESC",discussed:"replies DESC",helpful:"votes DESC",reports:"count DESC"};
+  const order={newest:"created DESC",gap:"CASE WHEN gapLow>0 THEN (gapHigh-gapLow)*1.0/gapLow ELSE -1 END DESC",discussed:"replies DESC",helpful:"votes DESC",reports:"count DESC"};
   const offset=pageNumber(params.get("offset"));
   // At most the fixed number of examples can precede the requested live rows.
   const realStart=Math.max(0,offset-examples.length);
   const orderSql=Object.hasOwn(order,sort)?order[sort]:order.newest;
   const base=" FROM threads t WHERE "+filter.clause;
-  const sql=`SELECT * FROM (SELECT t.*, ${metricsSQL},
+  const sql=`SELECT * FROM (SELECT x.*, ${gapSQL("x")} FROM (SELECT t.*, ${metricsSQL},
     EXISTS(SELECT 1 FROM reactions WHERE thread=t.id AND owner=? AND kind='save') AS saved,
-    EXISTS(SELECT 1 FROM reactions WHERE thread=t.id AND owner=? AND kind='like') AS liked ${base})
+    EXISTS(SELECT 1 FROM reactions WHERE thread=t.id AND owner=? AND kind='like') AS liked ${base}) x)
     ORDER BY ${orderSql}, created DESC,id DESC LIMIT ? OFFSET ?`;
   const [liveCount, real, samples]=await Promise.all([
     db.prepare("SELECT COUNT(*) AS n"+base).bind(...filter.args).first(),
     allRows(db.prepare(sql).bind(owner,owner,...filter.args,BOARD_SIZE+offset-realStart,realStart)),
     sampleSummaries(db,owner)
   ]);
-  const score=t=>({gap:t.low>0?(t.high-t.low)/t.low:-1,discussed:t.replies,helpful:t.votes,reports:t.count}[sort]||0);
+  const score=t=>({gap:t.gapLow>0?(t.gapHigh-t.gapLow)/t.gapLow:-1,discussed:t.replies,helpful:t.votes,reports:t.count}[sort]||0);
   const rank=(a,b)=>score(b)-score(a)||b.created.localeCompare(a.created)||b.id.localeCompare(a.id);
   const matching=samples.filter(t=>(!filter.category||filter.category==="All"||t.category===filter.category)
      && (filter.view!=="saved"||t.saved) && (filter.view!=="mine"||t.mine)
@@ -127,16 +140,24 @@ async function getRecordPage(db, owner, id, kind, offset, sample, band=null) {
     const quotes=band ? sample.quotes.filter(q=>q.cents>=band[0] && q.cents<=band[1]) : sample.quotes;
     return {rows:quotes.slice(offset,offset+RECORDS_PER_PAGE),more:offset+RECORDS_PER_PAGE<quotes.length};
   }
-  const query=kind==="comments"
-    ? "SELECT id,alias,body,created,(owner=?) AS own FROM comments WHERE thread=? ORDER BY created DESC,id DESC LIMIT ? OFFSET ?"
-    : "SELECT id,alias,cents,context,seen,observed_at,channel,list_cents,fees_cents,total_cents,search_rank,notice,notice_text,conditions,shopper_state,tier,campaign,record_hash,(owner=?) AS own FROM observations WHERE thread=?" +
-      (band ? " AND cents BETWEEN ? AND ?" : "") + " ORDER BY seen DESC,observed_at DESC,id DESC LIMIT ? OFFSET ?";
-  const rows=await allRows(db.prepare(query).bind(owner,id,...(band||[]),RECORDS_PER_PAGE+1,offset));
+  // Comments: hidden ones reach only their author, marked hidden:1; every row says whether this viewer reported it.
+  const [query,args]=kind==="comments"
+    ? [`SELECT id,alias,body,created,(owner=?) AS own,
+        EXISTS(SELECT 1 FROM comment_reports cr WHERE cr.comment=c.id AND cr.owner=?) AS reported,
+        NOT ${commentShown("c")} AS hidden
+        FROM comments c WHERE thread=? AND (owner=? OR ${commentShown("c")}) ORDER BY created DESC,id DESC LIMIT ? OFFSET ?`,
+      [owner,owner,id,owner]]
+    : ["SELECT id,alias,cents,context,seen,observed_at,channel,list_cents,fees_cents,total_cents,search_rank,notice,notice_text,conditions,shopper_state,tier,campaign,record_hash,(owner=?) AS own FROM observations WHERE thread=?" +
+      (band ? " AND cents BETWEEN ? AND ?" : "") + " ORDER BY seen DESC,observed_at DESC,id DESC LIMIT ? OFFSET ?",
+      [owner,id,...(band||[])]];
+  const rows=await allRows(db.prepare(query).bind(...args,RECORDS_PER_PAGE+1,offset));
   const page=rows.slice(0,RECORDS_PER_PAGE);
   return {rows:kind==="comments"?page:page.map(publicSighting),more:rows.length>RECORDS_PER_PAGE};
 }
+// The lowest and highest prices in the gap, so the price tags match the "$X apart" headline.
 async function endpointReports(db,owner,t,sample) {
-  const prices = t.low === t.high ? [t.low] : [t.low,t.high];
+  const low = t.gapLow ?? t.low, high = t.gapHigh ?? t.high;
+  const prices = low === high ? [low] : [low,high];
   if (sample) return prices.map(cents => sample.quotes.find(q => q.cents === cents));
   const results = await db.batch(prices.map(cents => db.prepare(
     "SELECT id,cents,context,seen,observed_at,channel,alias,(owner=?) AS own FROM observations WHERE thread=? AND cents=? ORDER BY seen DESC,observed_at DESC,id DESC LIMIT 1"
@@ -157,10 +178,10 @@ async function speakUpSummary(db, thread, people) {
 async function readItem(db,owner,id,includeRecords=true) {
   const sample=examples.find(e=>e.id===id);
   const t=sample?(await sampleSummaries(db,owner)).find(s=>s.id===id):await db.prepare(`
-    SELECT t.*, ${metricsSQL},
+    SELECT x.*, ${gapSQL("x")} FROM (SELECT t.*, ${metricsSQL},
     EXISTS(SELECT 1 FROM reactions WHERE thread=t.id AND owner=? AND kind='save') AS saved,
     EXISTS(SELECT 1 FROM reactions WHERE thread=t.id AND owner=? AND kind='like') AS liked
-    FROM threads t WHERE id=?`).bind(owner,owner,id).first();
+    FROM threads t WHERE id=?) x`).bind(owner,owner,id).first();
   if(!t||!t.count)throw new InputError("This comparison is no longer available.",404);
   const [plot,edges,quotes,replies,evidence,speakup]=await Promise.all([
     sample?sampleDistribution(sample):realDistribution(db,t),
@@ -170,7 +191,7 @@ async function readItem(db,owner,id,includeRecords=true) {
     sample?null:evidenceSummary(db,t),
     sample?null:speakUpSummary(db,t.id,t.shoppers)
   ]);
-  const summary={...asSummary(t),plot:{...plot,edges},evidence,speakup};
+  const summary={...asSummary(t),plot:{...plot,edges,farOff:t.farOff||0},evidence,speakup};
   return includeRecords ? {...summary,quotes:quotes.rows,comments:replies.rows,moreQuotes:quotes.more,moreComments:replies.more} : summary;
 }
 // The private price check ("Was I charged fairly?"). This read returns only what other people saw.
@@ -189,11 +210,16 @@ function answerStats(t, all, scope) {
     const prior = newest.get(row.who);
     if (!prior || later(row, prior)) newest.set(row.who, row);
   }
-  const rows = [...newest.values()];
-  const cents = rows.map(r=>r.cents).sort((a,b)=>a-b), n = cents.length, people = n;
+  // Prices far from the middle are left out, the same rule as the gap (farFromMiddle in public/data.js),
+  // so one typo or fake price can't stretch the usual range. Everything below counts only the prices kept.
+  const everyone = [...newest.values()];
+  const sorted = everyone.map(r=>r.cents).sort((a,b)=>a-b);
+  const middle = sorted.length ? (sorted[Math.floor((sorted.length-1)/2)]+sorted[Math.floor(sorted.length/2)])/2 : 0;
+  const rows = everyone.filter(r=>!farFromMiddle(r.cents, middle, everyone.length));
+  const cents = rows.map(r=>r.cents).sort((a,b)=>a-b), n = cents.length, people = n, farOff = everyone.length - n;
   const stats = {id:t.id, title:t.title, merchant:t.merchant, category:t.category, variant:t.variant, currency:t.currency,
     market:t.market||"", period_start:t.period_start||null, period_minutes:t.period_minutes||null, campaign:t.campaign||"",
-    offer_spec:t.offer_spec||null, examples:!!t.examples, scope, n, people, proof:rows.filter(r=>r.tier>0).length,
+    offer_spec:t.offer_spec||null, examples:!!t.examples, scope, n, people, farOff, proof:rows.filter(r=>r.tier>0).length,
     timed:n>0 && rows.every(r=>r.observed_at)};
   if (!n) return stats;
   const at = share => cents[Math.round(share*(n-1))];

@@ -94,3 +94,4 @@
   @keyframes reveal-evidence {from{opacity:.5}to{opacity:1}}
 }
 
+.pw-plot__note {margin:-8px 0 16px;font-size:.82rem;color:var(--muted,#646e65)}

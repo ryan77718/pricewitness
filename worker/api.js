@@ -3,16 +3,46 @@ class InputError extends Error {
 }
 const json=(value,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 function field(value,max,label,optional=false){
-  if(optional && (value==null || value==="")) return "";
+  // An optional detail left blank (or only spaces) is stored as "".
+  if(optional && (value==null || (typeof value==="string" && !value.trim()))) return "";
   if(typeof value!=="string" || !value.trim() || value.trim().length>max) throw new InputError("Check the "+label+" field.");
   return value.trim();
 }
 function identifier(value){if(typeof value!=="string" || !/^[a-zA-Z0-9-]{1,100}$/.test(value))throw new InputError("Invalid record.");return value}
+// Daily limits per signed-in person, over the last 24 hours. public/methods.html quotes these numbers.
+// Prices from a connected app (posted with its connection code) are not limited and do not count.
+export const PRICE_LIMIT_PER_DAY=100, COMMENT_LIMIT_PER_DAY=20;
+const dayAgo=()=>new Date(Date.now()-86400000).toISOString();
+// `skip` holds the rows this request would only repeat or replace, so a retry is never refused.
+async function checkPriceLimit(db,owner,adding,skip){
+  const {n}=await db.prepare("SELECT COUNT(*) AS n FROM observations WHERE owner=? AND received_at>=? AND channel IS NOT 'Connected app' AND id NOT IN ("+skip.map(()=>"?").join()+")")
+    .bind(owner,dayAgo(),...skip).first();
+  if(n+adding>PRICE_LIMIT_PER_DAY)throw new InputError("You've added "+PRICE_LIMIT_PER_DAY+" prices in the last 24 hours, the most allowed. Please try again tomorrow.",429);
+}
+async function checkCommentLimit(db,owner,id){
+  const {n}=await db.prepare("SELECT COUNT(*) AS n FROM comments WHERE owner=? AND created>=? AND id<>?").bind(owner,dayAgo(),id).first();
+  if(n>=COMMENT_LIMIT_PER_DAY)throw new InputError("You've posted "+COMMENT_LIMIT_PER_DAY+" comments in the last 24 hours, the most allowed. Please try again tomorrow.",429);
+}
 async function write(db,owner,b){
   const op=b.action;
-  if(op==="remove-quote"||op==="remove-comment"){
-    const table=op==="remove-quote"?"observations":"comments";
-    await db.prepare("DELETE FROM "+table+" WHERE id=? AND owner=?").bind(identifier(b.id),owner).run();return {};
+  if(op==="remove-quote"){
+    await db.prepare("DELETE FROM observations WHERE id=? AND owner=?").bind(identifier(b.id),owner).run();return {};
+  }
+  if(op==="remove-comment"){
+    // Reports go with the comment, and only when its author removes it.
+    const id=identifier(b.id);
+    await db.batch([db.prepare("DELETE FROM comment_reports WHERE comment=? AND EXISTS(SELECT 1 FROM comments WHERE id=? AND owner=?)").bind(id,id,owner),
+      db.prepare("DELETE FROM comments WHERE id=? AND owner=?").bind(id,owner)]);
+    return {};
+  }
+  // One report per person per comment. HIDE_AFTER_REPORTS reports from different people hide it from everyone but its author.
+  if(op==="report-comment"){
+    const id=identifier(b.id);
+    const row=await db.prepare("SELECT owner FROM comments WHERE id=?").bind(id).first();
+    if(!row)throw new InputError("Comment could not be found.",404);
+    if(row.owner===owner)throw new InputError("You can't report your own comment.");
+    await db.prepare("INSERT OR IGNORE INTO comment_reports(comment,owner,created) VALUES(?,?,?)").bind(id,owner,new Date().toISOString()).run();
+    return {};
   }
   let t=b.thread?identifier(b.thread):null;
   const example=t && examples.some(e=>e.id===t);
@@ -41,7 +71,9 @@ async function write(db,owner,b){
   const id=await digest(owner+"|"+key);
   if(op==="comment"){
     if(!t)throw new InputError("Choose a comparison.");
-    await db.prepare("INSERT OR IGNORE INTO comments(id,thread,owner,alias,body,created) VALUES(?,?,?,?,?,?)").bind(id,t,owner,alias,field(b.body,750,"comment"),now).run();return {thread:t};
+    const body=field(b.body,750,"comment");
+    await checkCommentLimit(db,owner,id);
+    await db.prepare("INSERT OR IGNORE INTO comments(id,thread,owner,alias,body,created) VALUES(?,?,?,?,?,?)").bind(id,t,owner,alias,body,now).run();return {thread:t};
   }
   if(op!=="quote"||example)throw new InputError("Start a new comparison to share a real price.");
   if(existing?.offer_spec)
@@ -51,7 +83,8 @@ async function write(db,owner,b){
   let campaign=existing?existing.campaign||"":testCode(b.campaign);
   if(campaign===null)throw new InputError("Use 2 to 40 letters, numbers or dashes for the price check code.");
   if(!t){
-    const title=field(b.title,100,"item"),merchant=field(b.merchant,60,"merchant"),variant=field(b.variant,180,"item details"),category=b.category,currency=b.currency;
+    // Item details are optional; the item, merchant, category and currency are not.
+    const title=field(b.title,100,"item"),merchant=field(b.merchant,60,"merchant"),variant=field(b.variant,180,"item details",true),category=b.category,currency=b.currency;
     if(!categories.includes(category)||!currencies.includes(currency))throw new InputError("Choose a category and currency.");
     const key=[title,merchant,variant,category,currency].map(x=>x.trim().replace(/\s+/g," ").toLowerCase());
     // Reports from an organized price check stay in their own comparison.
@@ -59,6 +92,7 @@ async function write(db,owner,b){
     batch.push(db.prepare("INSERT OR IGNORE INTO threads(id,title,merchant,category,variant,currency,created,campaign) VALUES(?,?,?,?,?,?,?,?)").bind(t,title,merchant,category,variant,currency,now,campaign||null));
   }
   if(!Array.isArray(b.quotes)||b.quotes.length<1||b.quotes.length>2)throw new InputError("Enter one or two price sightings.");
+  await checkPriceLimit(db,owner,b.quotes.length,b.quotes.map((_,i)=>id+"-"+i));
   for(const [i,q] of b.quotes.entries()){
     if(!q||!Number.isSafeInteger(q.cents)||q.cents<0||q.cents>99999999999)throw new InputError("Enter a valid price.");
     if(typeof q.seen!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(q.seen)||Number.isNaN(Date.parse(q.seen))||new Date(q.seen).toISOString().slice(0,10)!==q.seen||q.seen>new Date(Date.now()+86400000).toISOString().slice(0,10))throw new InputError("Enter the date you saw this price.");

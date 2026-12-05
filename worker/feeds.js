@@ -6,7 +6,8 @@ function validateSpec(raw) {
   if (!raw || !Object.hasOwn(markets,raw.provider)) throw new InputError("Choose a supported app.");
   const provider=raw.provider, policy=markets[provider];
   if (!policy.modes.includes(raw.fulfillment)) throw new InputError("Choose how the offer is fulfilled.");
-  const spec={provider,offer:field(raw.offer,100,"offer"),variant:field(raw.variant,180,"offer details"),fulfillment:raw.fulfillment};
+  // Profiles marked variantOptional (everyday goods) and extras marked optional (barcodes) may be left blank; blank is stored as "".
+  const spec={provider,offer:field(raw.offer,100,"offer"),variant:field(raw.variant,180,"offer details",!!policy.variantOptional),fulfillment:raw.fulfillment};
   function zip(value) {
     if (typeof value!=="string" || !/^\d{5}$/.test(value) || value==="00000") throw new InputError("Enter a five-digit US ZIP code for each area.");
     return value;
@@ -15,7 +16,8 @@ function validateSpec(raw) {
   spec.destinationZip=usesDestination(spec) ? zip(raw.destinationZip) : "";
   spec.branch=needsBranch(spec) ? field(raw.branch,80,"store or restaurant branch") : "";
   for(const item of policy.extras||[]){
-    let value=field(raw[item.name],item.type==="date"?10:item.max && item.type!=="integer"?item.max:48,item.label);
+    let value=field(raw[item.name],item.type==="date"?10:item.max && item.type!=="integer"?item.max:48,item.label,!!item.optional);
+    if(!value){spec[item.name]="";continue;}
     if(item.type==="country"){
       value=value.toUpperCase();
       if(!/^[A-Z]{2}$/.test(value))throw new InputError("Use a two-letter storefront country code.");
@@ -47,6 +49,7 @@ async function feedBody(request) {
   return data;
 }
 // The same offer, whatever the capitalization or spacing. Also groups the same offer across clock windows.
+// A barcode or item number, when given, stands in for the offer name; a blank one ("") groups by the name.
 function offerKey(spec) {
   return Object.entries(spec).filter(([key])=>key!=="offer" || !spec.productCode).map(([,value])=>String(value).trim().replace(/\s+/g," ").toLowerCase());
 }
@@ -83,6 +86,8 @@ async function recordLocalPrice(db, owner, spec, context, data, feed=null) {
   const period=campaign ? new Date(Math.floor(time/60000)*60000).toISOString() : new Date(Math.floor(time/(minutes*60000))*minutes*60000).toISOString();
   const thread=await hashText(JSON.stringify(campaign ? ["local-usd-test-v1",...normalized,campaign] : ["local-usd-v1",...normalized,period]));
   const record=await hashText(JSON.stringify(["local-sighting",owner,thread]));
+  // A price a shopper adds themselves counts toward the daily limit; replacing their own price in this comparison adds nothing.
+  if(!feed) await checkPriceLimit(db,owner,1,[record]);
   const entry={id:record,thread,cents,evidence,campaign,observed,tier,received:now};
   entry.hash=await recordFingerprint(entry);
   const batch=[];
