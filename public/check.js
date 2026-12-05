@@ -4,10 +4,13 @@ import {price} from "./data.js";
 import {windowLabel} from "./markets.js";
 import {shopperStates} from "./evidence.js";
 import {icon} from "./icons.js";
-import {answerWords,sureness,ordinaryReasons,recheckKinds,pairWords,readMoney,readWhat,searchPlan,thingFor,usualRange,whenPhrase,MIN_PEOPLE} from "./answer.js";
+import {answerFor,answerWords,sureness,ordinaryReasons,recheckKinds,pairWords,readMoney,readWhat,searchPlan,thingFor,usualRange,whenPhrase,MIN_PEOPLE} from "./answer.js";
+import {problemFor,moneyBack,onTheRecord,rightsFor,captions,cardLines} from "./speak.js";
+import {drawCard,cardBlob,shareCard} from "./share-card.js";
 import {readScreen,priceChoices,productCode,noticeWords} from "./read-text.js";
 
 const STATE_KEY = "pricewitness-state";          // The shopper's state, remembered on this device only.
+const FOLLOW_KEY = "pricewitness-follow-ups";     // Comparisons the shopper spoke up about, to ask later what happened. This device only.
 const PENDING_KEY = "pricewitness-pending-check"; // A check waiting for sign-in, kept for this tab only.
 function remembered(key){try{return localStorage.getItem(key)||""}catch{return ""}}
 function remember(key,value){try{value?localStorage.setItem(key,value):localStorage.removeItem(key)}catch{}}
@@ -31,6 +34,17 @@ const deviceWords = {phone:"on a phone", tablet:"on a tablet", computer:"on a co
 const surfaceWords = {app:"in the app", website:"on the website"};
 const sourceSurface = {share:"app", link:"website", helper:"website"};
 const verdictIcons = {more:"up-right", less:"down-right", same:"check", few:"dots"};
+
+// The speak-up totals in one plain sentence, or "" when there's nothing to say yet.
+export function speakUpLine(s) {
+  if (!s) return "";
+  const people = n => n === 1 ? "1 person" : n + " people";
+  const did = [s.filed && people(s.filed) + " filed a complaint", s.asked && people(s.asked) + " asked for money back", s.shared && people(s.shared) + " shared it"].filter(Boolean);
+  const got = [s.refund && people(s.refund) + " got money back", s.credit && people(s.credit) + " got a credit", s.none && people(s.none) + " got nothing back",
+    s.waiting && people(s.waiting) + (s.waiting === 1 ? " is" : " are") + " still waiting"].filter(Boolean);
+  if (!did.length && !got.length) return "";
+  return (did.length ? "So far, " + did.join(", ") + "." : "") + (got.length ? (did.length ? " " : "") + "What happened: " + got.join(", ") + "." : "");
+}
 
 export function createCheck({dialog,show,h,request,requireAccess,openDetail,startNew,afterAdd,toast}) {
   let generation = 0, current = null, lastFind = null;
@@ -192,13 +206,14 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     show("Was I charged fairly?",'<p role="status" class="muted">Getting what other people saw…</p>',"answer");
     const waiting = dialog.querySelector(".modal-body > p");
     let stats;
-    try {({answer:stats} = await request({mode:"answer",id}));}
+    let signedIn = false;
+    try {({answer:stats, signedIn} = await request({mode:"answer",id}));}
     catch (error) {
       if (stamp === generation && live(waiting)) show("Check unavailable",'<p>' + h(error.message) + '</p><button type="button" class="small-btn" data-check="find">Look up something else</button>',"answer");
       return;
     }
     if (stamp !== generation || !live(waiting)) return;
-    current = {stats, cents:options.cents ?? null, seenAt:options.seenAt ? new Date(options.seenAt) : new Date(),
+    current = {stats, signedIn, act:null, captionAt:0, did:{}, cents:options.cents ?? null, seenAt:options.seenAt ? new Date(options.seenAt) : new Date(),
       source:options.source || "", taps:{}, device:guessDevice(), surface:sourceSurface[options.source] || "", evidence:options.evidence || {},
       // What was read goes with the price only while the price is one the reader saw. From a picture read here it is
       // included unless the shopper unticks it; from a link (the browser helper) only if they tick it.
@@ -272,8 +287,9 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
       ${gray ? "" : `<details class="answer-part reasons" ${words.color === "orange" ? "open" : ""}><summary>Could there be an ordinary reason?</summary>
         <p class="part-sub">Prices can differ for everyday reasons. Check that these were the same for you and for others:</p>
         <ul class="reason-list">${ordinaryReasons(stats.category).map(reason => "<li>" + h(reason) + "</li>").join("")}</ul></details>`}
-      ${checks}${addPanel()}
+      ${checks}${stats.examples ? "" : rightsPart()}${words.key === "more" && !stats.examples ? whatNow() : ""}${addPanel()}
       <p class="answer-foot">This shows what people saw. It can't tell why prices differ. <a href="/methods#answer">How this answer is worked out</a></p>`;
+    drawPreview();
   }
 
   // Double-check: the same thing again with one thing changed.
@@ -403,6 +419,157 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     }
   }
 
+  // ---- What can I do? Get money back, put it on the record, or speak up. The shopper does each one themselves:
+  // nothing is sent to a company, an office or a social site from here.
+  function money(cents) {return formatter(current.stats.currency)(cents)}
+  function friendLink() {
+    const url = new URL("/",location.origin);
+    url.searchParams.set("item",current.stats.id);
+    url.searchParams.set("check","1");
+    return url.href;
+  }
+  function speakFacts() {
+    const {stats, cents} = current, answer = answerFor(stats, cents), range = answer.range;
+    const span = ([a, b]) => a === b ? money(a) : money(a) + "–" + money(b);
+    return {most:!!range?.most, store:stats.merchant, item:stats.title, details:[stats.variant, stats.market].filter(Boolean).join(" · "), thing:thingFor(stats.category),
+      price:money(cents), others:range ? span([range.low, range.high]) : "", people:stats.people === 1 ? "1 person" : stats.people + " people",
+      when:whenPhrase(stats), date:current.seenAt.toLocaleDateString("en-US",{month:"short",day:"numeric"}),
+      more:answer.more ? span(answer.more) : "", link:friendLink(), notice:current.evidence?.noticeText || ""};
+  }
+  function problem() {return problemFor(current.stats.category, {inStore: current.source === "barcode"})}
+  function rightsPart() {
+    const rights = rightsFor(current.state);
+    const pick = `<label class="field rights-state">Your state<select name="rights-state">${'<option value="">Pick your state</option>' + shopperStates.map(s => option(s, s, current.state)).join("")}</select></label>`;
+    return `<section class="answer-part rights"><h3>Your rights where you are</h3>
+      <p class="part-sub">${h(rights.line)}${rights.office?.url ? ` <a href="${h(rights.office.url)}" target="_blank" rel="noopener">${h(rights.office.name)}</a>.` : ""}
+      <a href="${h(rights.source.url)}" target="_blank" rel="noopener">Source: ${h(rights.source.label)}</a>, checked ${h(new Date(rights.checked + "T12:00:00Z").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}))}.</p>
+      ${pick}</section>`;
+  }
+  function whatNow() {
+    const tab = (kind, label) => `<button type="button" class="${current.act === kind ? "primary" : "small-btn"}" data-check="act" data-kind="${kind}" ${pressed(current.act === kind)}>${label}</button>`;
+    return `<section class="answer-part what-now"><h3>What can I do?</h3>
+      ${speakUpLine(current.stats.speakup) ? '<p class="part-sub">' + h(speakUpLine(current.stats.speakup)) + "</p>" : ""}
+      <div class="detail-tools">${tab("money","Get my money back")}${tab("record","Put it on the record")}${tab("speak","Speak up")}</div>
+      <div id="act-panel">${current.act ? actPanel(current.act) : ""}</div></section>`;
+  }
+  const copyBox = (id, text, label, rows = 5) => `<textarea id="${id}" class="copy-text" rows="${rows}" aria-label="${h(label)}">${h(text)}</textarea>
+    <button type="button" class="small-btn" data-check="copy" data-target="${id}">${icon("link",14)}${h(label)}</button>`;
+  function didButton(kind, label) {
+    if (current.did[kind]) return `<p class="did-note" role="status" tabindex="-1">${icon("check",14)} Thank you. ${current.signedIn ? "It's counted. Totals show once 3 people have done the same." : "Sign in next time to have it counted."}</p>`;
+    return `<button type="button" class="small-btn" data-check="did" data-kind="${kind}">${h(label)}</button>`;
+  }
+  function actPanel(kind) {
+    const facts = speakFacts();
+    if (kind === "money") {
+      const m = moneyBack(problem(), facts);
+      return `<div class="act-box"><h4>${h(m.title)}</h4><ol>${m.steps.map(s => "<li>" + h(s) + "</li>").join("")}</ol>
+        <p class="form-note">A message you can send the company. Change it as you like:</p>${copyBox("money-script", m.script, "Copy message", 4)}
+        ${m.links.length ? '<ul class="act-links">' + m.links.map(l => `<li><a href="${h(l.url)}" target="_blank" rel="noopener">${h(l.label)}</a></li>`).join("") + "</ul>" : ""}
+        <div class="act-did">${didButton("asked","I asked for money back")}</div></div>`;
+    }
+    if (kind === "record") {
+      const r = onTheRecord(problem(), current.state, facts);
+      return `<div class="act-box"><h4>Put it on the record</h4><p class="part-sub">${h(r.note)}</p>
+        <ul class="office-list">${r.offices.map(o => `<li><strong>${h(o.name)}</strong>${o.url ? ` <a href="${h(o.url)}" target="_blank" rel="noopener">Open the form</a>` : ""}${o.phone ? " · " + h(o.phone) : ""}<small>${h(o.answers || "")}</small></li>`).join("")}</ul>
+        <p class="form-note">Your complaint, ready to paste into the form. You file it yourself; nothing is sent from here.</p>${copyBox("record-text", r.text, "Copy my complaint", 7)}
+        <p class="form-note">Attach: ${h(r.attach.join(", "))}.</p>
+        <div class="act-did">${didButton("filed","I filed it")}</div></div>`;
+    }
+    const list = captions(facts), caption = list[current.captionAt % list.length];
+    return `<div class="act-box"><h4>Speak up</h4><p class="part-sub">Share the numbers, not guesses about why. The picture has no screenshot, order number or exact time in it.</p>
+      <canvas id="card-preview" class="card-preview" aria-label="Preview of the picture you can share"></canvas>
+      <label class="field" for="speak-caption">Words to post with it</label>${copyBox("speak-caption", caption, "Copy words", 4)}
+      <button type="button" class="text-btn" data-check="caption-next">Try other words</button>
+      <div class="detail-tools share-tools"><button type="button" class="primary" data-check="share-card">Share the picture</button>
+        <button type="button" class="small-btn" data-check="card-download" data-size="wide">Download (wide)</button>
+        <button type="button" class="small-btn" data-check="card-download" data-size="tall">Download (tall)</button></div>
+      <p class="form-note">Tag the company's support account if you like. Please don't name or blame workers or drivers: they don't set prices.</p>
+      <div class="act-did">${didButton("shared","I shared it")}</div>
+      <p class="part-sub next-step">Then take one more step: <button type="button" class="text-btn" data-check="act" data-kind="record">put it on the record</button> or <button type="button" class="text-btn" data-check="act" data-kind="money">ask for your money back</button>.</p></div>`;
+  }
+  function card() {
+    const {stats, cents} = current, range = answerFor(stats, cents).range;
+    return {...cardLines(speakFacts()), low:range?.low, high:range?.high, mine:cents};
+  }
+  function drawPreview() {
+    const canvas = dialog.querySelector("#card-preview");
+    if (canvas) drawCard(canvas, card(), "wide");
+  }
+  function renderAct() {
+    const holder = dialog.querySelector("#act-panel");
+    if (!holder) return;
+    // Redrawing the panel would drop keyboard focus, so it goes back to the same control (or its "Thank you" note).
+    const focused = holder.contains(document.activeElement) ? document.activeElement.dataset : null;
+    holder.innerHTML = current.act ? actPanel(current.act) : "";
+    if (focused) {
+      const again = holder.querySelector(`[data-check="${focused.check}"]${focused.kind ? `[data-kind="${focused.kind}"]` : ""}`);
+      (again || (focused.check === "did" && holder.querySelector(".did-note")) || holder.querySelector("h4"))?.focus?.();
+    }
+    for (const b of dialog.querySelectorAll('[data-check="act"]')) if (b.closest(".detail-tools")) {
+      b.className = b.dataset.kind === current.act ? "primary" : "small-btn";
+      b.setAttribute("aria-pressed", String(b.dataset.kind === current.act));
+    }
+    drawPreview();
+  }
+  async function recordDid(kind) {
+    const c = current;
+    c.did[kind] = true;
+    // The follow-up question can only be counted for someone signed in, so it's only kept for them.
+    if (c.signedIn) rememberFollowUp(c.stats);
+    if (c.signedIn) {
+      // Counted in the totals: only that this person did it, never what they wrote or where.
+      request(null,{action:"speak",thread:c.stats.id,kind}).catch(() => {});
+    }
+    if (current === c) renderAct();
+  }
+  async function copyText(button) {
+    const box = dialog.querySelector("#" + button.dataset.target);
+    if (!box) return;
+    try {await navigator.clipboard.writeText(box.value); button.textContent = "Copied";}
+    catch {box.focus(); box.select(); button.textContent = "Select the text and copy it";}
+  }
+  async function downloadCard(size) {
+    const blob = await cardBlob(card(), size), url = URL.createObjectURL(blob), link = document.createElement("a");
+    link.href = url; link.download = "pricewitness-" + size + ".png"; document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  // One state for the whole screen: the rights line, the offices and the state added with the price stay in step.
+  function setState(value) {
+    current.state = value;
+    remember(STATE_KEY, value);
+    const part = dialog.querySelector(".rights");
+    if (part) part.outerHTML = rightsPart();
+    const select = dialog.querySelector('#add-more [name="state"]');
+    if (select) select.value = value;
+    const line = dialog.querySelector("#add-facts");
+    if (line) line.innerHTML = facts();
+    if (current.act === "record") renderAct();
+  }
+
+  // A few weeks later the site asks, on this device only, what happened.
+  function followUps() {try {return JSON.parse(localStorage.getItem(FOLLOW_KEY) || "[]")} catch {return []}}
+  function saveFollowUps(list) {try {localStorage.setItem(FOLLOW_KEY, JSON.stringify(list.slice(-20)))} catch {}}
+  function rememberFollowUp(stats) {
+    const list = followUps();
+    if (!list.some(f => f.id === stats.id)) list.push({id:stats.id, title:stats.title.slice(0,80), next:Date.now() + 14 * 86400000, asked:0});
+    saveFollowUps(list);
+  }
+  // Asked 2 weeks after speaking up, and once more 4 weeks after that for anyone still waiting.
+  function dueFollowUp(now = Date.now()) {
+    return followUps().find(f => f.asked < 2 && now >= (f.next ?? (f.at ?? 0) + 14 * 86400000)) || null;
+  }
+  // Returns true when the answer was counted.
+  async function answerFollowUp(id, kind) {
+    const list = followUps(), item = list.find(f => f.id === id);
+    if (!item) return false;
+    if (kind === "waiting" && item.asked === 0) Object.assign(item, {asked:1, next:Date.now() + 28 * 86400000});
+    else item.asked = 2;
+    saveFollowUps(list.filter(f => f.asked < 2));
+    if (kind === "skip") return false;
+    try {await request(null,{action:"outcome",thread:id,kind}); return true;} catch {return false}
+  }
+
   async function askFriend(button) {
     const url = new URL("/",location.origin);
     url.searchParams.set("item",current.stats.id);
@@ -453,6 +620,17 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     if (!current) return;
     if (act === "details") return openDetail(current.stats.id);
     if (act === "friend") return askFriend(b);
+    if (act === "act") {current.act = current.act === b.dataset.kind && b.closest(".detail-tools") ? null : b.dataset.kind; renderAct(); dialog.querySelector("#act-panel")?.scrollIntoView({block:"nearest"}); return;}
+    if (act === "copy") return copyText(b);
+    if (act === "did") return recordDid(b.dataset.kind);
+    if (act === "caption-next") {current.captionAt++; renderAct(); return;}
+    if (act === "card-download") return downloadCard(b.dataset.size);
+    if (act === "share-card") {
+      const result = await shareCard({card:card(), caption:dialog.querySelector("#speak-caption")?.value || "", title:"Check your price"}).catch(() => "download");
+      if (result === "shared") return recordDid("shared");
+      if (result === "download") b.textContent = "Sharing pictures isn't available here. Download it instead.";
+      return;
+    }
     if (act === "recheck") {
       current.recheck = current.recheck === b.dataset.kind ? null : b.dataset.kind;
       current.pair = null;
@@ -486,12 +664,18 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
   dialog.addEventListener("change",event => {
     if (event.target.name === "read-price" && lastFind) {lastFind.cents = Number(event.target.value); return;}
     if (event.target.name === "include-read" && current) {current.includeRead = event.target.checked; return;}
+    if (event.target.name === "rights-state" && current) {
+      setState(event.target.value);
+      dialog.querySelector('[name="rights-state"]')?.focus();
+      return;
+    }
     if (!current || !event.target.closest("#add-more")) return;
     const {name,value} = event.target;
     if (name === "seenAt") {
       const date = new Date(value);
       if (Number.isFinite(date.getTime()) && date <= new Date()) current.seenAt = date;
-    } else if (["device","surface","state"].includes(name)) current[name] = value;
+    } else if (name === "state") {setState(value); return;}
+    else if (["device","surface"].includes(name)) current[name] = value;
     const line = dialog.querySelector("#add-facts");
     if (line) line.innerHTML = facts();
   });
@@ -504,5 +688,5 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
       return saved && saved.id === id ? saved : null;
     } catch {return null}
   }
-  return {find,answer,phoneHelp,resumePending,pickImage};
+  return {find,answer,phoneHelp,resumePending,pickImage,dueFollowUp,answerFollowUp};
 }

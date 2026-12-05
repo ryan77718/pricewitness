@@ -5,7 +5,7 @@ import {markets,windowLabel} from "./markets.js";
 import {mountPricePlot} from "./price-plot.js";
 import {evidenceFields,readEvidence,evidenceBadges,evidenceSummary} from "./evidence-form.js";
 import {testCode} from "./evidence.js";
-import {createCheck} from "./check.js";
+import {createCheck,speakUpLine} from "./check.js";
 import {noticeWords} from "./read-text.js";
 
 const $ = selector => document.querySelector(selector);
@@ -77,6 +77,7 @@ function renderShell() {
   const titles={feed:["Look up prices","See what people paid for the same thing."],saved:["Saved","Things you’re keeping an eye on."],mine:["My prices","Prices and comments you’ve added."]};
   $("#page-intro").hidden=state.view==="feed";
   $("#door").hidden=state.view!=="feed";
+  if(typeof check!=="undefined")showFollowUp();
   $("#page-title").textContent=titles[state.view][0];
   $("#page-sub").textContent=titles[state.view][1];
   document.querySelectorAll(".nav").forEach(b=>{b.classList.toggle("active",(b.dataset.act==="find"?"feed":b.dataset.act)===state.view);if((b.dataset.act==="find"?"feed":b.dataset.act)===state.view)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
@@ -273,7 +274,7 @@ function renderDetail(t,section) {
   const note=t.examples?"These prices are made up to show how PriceWitness works. To check a real price, look up the real thing.":"These are prices people saw. Before comparing, check that the dates, fees and rules match.";
   const shoppers=t.shoppers!=null&&!t.examples?` · ${t.count.toLocaleString()} price${t.count===1?"":"s"} from ${t.shoppers.toLocaleString()} ${t.shoppers===1?"person":"people"}`:"";
   const test=t.campaign&&!t.period_start?`<div class="market-facts"><strong>Price check ${h(t.campaign)}</strong><span>Prices from one organized test, kept apart from everyday prices.</span></div>`:"";
-  show(t.title,`<div class="detail-meta"><span class="pill">${h(t.category)}</span> · ${h(t.merchant)} · ${h(t.currency)}${shoppers} ${sample}</div><p>${h(t.variant)}</p>${localDetails(t)}${test}${evidenceSummary(t.evidence)}
+  show(t.title,`<div class="detail-meta"><span class="pill">${h(t.category)}</span> · ${h(t.merchant)} · ${h(t.currency)}${shoppers} ${sample}</div><p>${h(t.variant)}</p>${localDetails(t)}${test}${evidenceSummary(t.evidence)}${speakUpLine(t.speakup)?'<p class="note-box">'+h(speakUpLine(t.speakup))+'</p>':""}
     <div class="detail-plot" id="detail-plot"></div>
     <div class="detail-tools">${button("check-item",icon("check",14)+"Check my price","primary",attr(t.id))}${t.examples?"":button("add-quote",icon("plus",14)+"Add a price","small-btn",attr(t.id))}${t.offer_spec?button("connect-offer","Connect an app","small-btn",attr(t.id)):""}${mark(t,true)}${button("like",icon("thumb",14)+"Helpful"+(t.votes?" "+t.votes:""),"small-btn",attr(t.id)+' aria-pressed="'+!!t.liked+'"')}${button("copy-link",icon("link",14)+"Copy link","small-btn",attr(t.id))}</div>
     <p class="note-box">${h(t.period_start?"Each person’s newest price in this "+(t.campaign?"price check":"time window")+" counts once. Check that the route or store, fees and account match before comparing.":note)}</p><div id="record-tabs" class="detail-tabs"></div><div id="records"></div>`,"detail");
@@ -363,6 +364,13 @@ document.addEventListener("click",async e=>{
       case "check-item":return await check.answer(id);
       case "phone-share":return check.phoneHelp();
       case "pick-image":return check.pickImage(b.dataset.kind);
+      case "followup":{
+        const counted=await check.answerFollowUp(b.dataset.id,b.dataset.kind);
+        toast(b.dataset.kind==="skip"?"We won't ask about that again.":b.dataset.kind==="waiting"?"Thanks. We'll ask again in a few weeks.":counted?"Thank you. Your answer helps the next person.":"Thanks. Sign in to have your answer counted.");
+        showFollowUp();
+        $("#door-input").focus({preventScroll:true});
+        return;
+      }
       case "how":case "privacy":case "guidelines":return show(...information[action]);
       case "profile":return profile();
       case "feeds":return feedPanel.open();
@@ -528,6 +536,16 @@ if(await openShared()) {
 } else if(requested)await openDetail(requested);
 else if(startUrl.searchParams.get("view")==="feeds")await feedPanel.open();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("/share-worker.js",{type:"module"}).catch(()=>{});
+// A few weeks after someone speaks up, the home page asks (on this device only) whether they got money back.
+function showFollowUp(){
+  const due=check.dueFollowUp(),box=$("#follow-up");
+  if(!due||state.view!=="feed"){box.hidden=true;box.innerHTML="";return}
+  box.hidden=false;
+  box.innerHTML='<p><strong>'+h("A few weeks ago you spoke up about "+due.title+".")+'</strong> Did you get money back?</p><div class="detail-tools">'+
+    [["refund","Yes, money back"],["credit","A credit"],["none","No"],["waiting","Still waiting"],["skip","Don’t ask again"]]
+      .map(([kind,label])=>button("followup",h(label),"small-btn",'data-id="'+h(due.id)+'" data-kind="'+kind+'"')).join("")+'</div>';
+}
+showFollowUp();
 checkLocalUpdates();
 setInterval(checkLocalUpdates,15000);
 let hiddenAt = Date.now();

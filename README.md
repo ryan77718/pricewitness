@@ -14,6 +14,10 @@ The **Use a screenshot** and **Scan a barcode** buttons read a picture on the de
 
 The reading files are unmodified copies of open-source packages in `public/vendor` (sources, versions and licences in `public/vendor/NOTICE.txt`). The build copies them to `dist/static/vendor` as plain files instead of building them into the Worker, because they are several megabytes. `npm start` serves them locally. A host must serve `dist/static` at the site root; the Worker hands `/vendor/…` requests to an `ASSETS` binding when one is configured.
 
+## Speaking up
+
+When a check comes out orange, **What can I do?** offers three moves the shopper makes themselves: a money-back message for the company, a complaint to paste into the right office's form, and a share picture with words to post (`public/speak.js` holds the wording and the directory of offices and state laws, checked Nov 30, 2026; `public/share-card.js` draws the picture on the device). Taps of "I asked for money back", "I filed it" and "I shared it", and the answers to the 2- and 6-week "did you get money back?" question, are stored as reactions (one per person and comparison) and shown only as totals, once three people have added prices.
+
 ## Explore prices
 
 The explorer opens with the newest comparison that has at least two sightings. The arrows browse up to four offers, with labeled examples filling any empty places. Select a price tag, bar, or dot to inspect the underlying reports. **Low & high** shows dates and conditions side by side.

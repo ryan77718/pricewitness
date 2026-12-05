@@ -143,6 +143,17 @@ async function endpointReports(db,owner,t,sample) {
   ).bind(owner,t.id,cents)));
   return results.map(result => result.results[0]).filter(Boolean).map(publicSighting);
 }
+// The speak-up count: how many people asked for money back, filed a complaint or shared, and what they say happened.
+// Totals only, and only once enough people have added prices for the numbers to mean something.
+const SPEAK_MIN_PEOPLE = 3;
+async function speakUpSummary(db, thread, people) {
+  if (people < SPEAK_MIN_PEOPLE) return null;
+  const rows = await allRows(db.prepare(`SELECT kind, COUNT(*) AS n FROM reactions WHERE thread=? AND (kind LIKE 'spoke-%' OR kind LIKE 'outcome-%') GROUP BY kind`).bind(thread));
+  // A total under 3 could point to one person (say, the only high price on the page), so it shows as 0.
+  const n = Object.fromEntries(rows.map(r => [r.kind, r.n >= SPEAK_MIN_PEOPLE ? r.n : 0]));
+  return {people, asked:n["spoke-asked"]||0, filed:n["spoke-filed"]||0, shared:n["spoke-shared"]||0,
+    refund:n["outcome-refund"]||0, credit:n["outcome-credit"]||0, none:n["outcome-none"]||0, waiting:n["outcome-waiting"]||0};
+}
 async function readItem(db,owner,id,includeRecords=true) {
   const sample=examples.find(e=>e.id===id);
   const t=sample?(await sampleSummaries(db,owner)).find(s=>s.id===id):await db.prepare(`
@@ -151,14 +162,15 @@ async function readItem(db,owner,id,includeRecords=true) {
     EXISTS(SELECT 1 FROM reactions WHERE thread=t.id AND owner=? AND kind='like') AS liked
     FROM threads t WHERE id=?`).bind(owner,owner,id).first();
   if(!t||!t.count)throw new InputError("This comparison is no longer available.",404);
-  const [plot,edges,quotes,replies,evidence]=await Promise.all([
+  const [plot,edges,quotes,replies,evidence,speakup]=await Promise.all([
     sample?sampleDistribution(sample):realDistribution(db,t),
     endpointReports(db,owner,t,sample),
     includeRecords && getRecordPage(db,owner,id,"sightings",0,sample),
     includeRecords && getRecordPage(db,owner,id,"comments",0,sample),
-    sample?null:evidenceSummary(db,t)
+    sample?null:evidenceSummary(db,t),
+    sample?null:speakUpSummary(db,t.id,t.shoppers)
   ]);
-  const summary={...asSummary(t),plot:{...plot,edges},evidence};
+  const summary={...asSummary(t),plot:{...plot,edges},evidence,speakup};
   return includeRecords ? {...summary,quotes:quotes.rows,comments:replies.rows,moreQuotes:quotes.more,moreComments:replies.more} : summary;
 }
 // The private price check ("Was I charged fairly?"). This read returns only what other people saw.
@@ -226,7 +238,8 @@ async function readAnswer(db, owner, id) {
   // The viewer's own prices are left out: the check compares them with everyone else.
   const rows = await allRows(db.prepare("SELECT cents,owner AS who,tier,seen,observed_at,rowid AS seq FROM observations WHERE "+where+" AND owner<>? ORDER BY coalesce(observed_at,seen) DESC,rowid DESC LIMIT ?")
     .bind(...args, owner, ANSWER_ROWS));
-  return answerStats(t, rows, scope);
+  const people = (await db.prepare("SELECT COUNT(DISTINCT owner) AS n FROM observations WHERE thread=?").bind(t.id).first()).n;
+  return {...answerStats(t, rows, scope), speakup:await speakUpSummary(db, t.id, people)};
 }
 async function communityRead(db,owner,url) {
   const p=new URL(url).searchParams, mode=p.get("mode");
