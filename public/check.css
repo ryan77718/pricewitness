@@ -30,6 +30,25 @@
 .read-note {display:flex;align-items:flex-start;gap:6px;margin:8px 0;font-size:12px;line-height:1.5;color:var(--muted)}
 .read-note q {font-style:italic;color:var(--ink)}
 
+/* What can I do? and the follow-up question. */
+.what-now > .detail-tools .small-btn,.what-now > .detail-tools .primary {font-size:13px;padding:10px 14px}
+.act-box {margin-top:12px;padding:14px 16px;border:1px solid var(--line);border-radius:4px;background:#fbfbf7;display:grid;gap:8px}
+.act-box h4 {margin:0;font-size:15px}
+.act-box ol,.act-links,.office-list {margin:0;padding-left:20px;font-size:13.5px;line-height:1.6}
+.office-list {list-style:none;padding:0;display:grid;gap:8px}
+.office-list li {padding:8px 10px;background:white;border:1px solid var(--line);border-radius:4px}
+.office-list small {display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.copy-text {width:100%;border:1px solid #bbc3b8;border-radius:4px;padding:10px;font:400 13.5px/1.5 var(--sans);background:white;resize:vertical}
+.act-box .copy-text + .small-btn {justify-self:start}
+.act-did {margin-top:4px}
+.did-note {display:flex;align-items:center;gap:6px;font-size:13px;color:#2b5f33;margin:0}
+.card-preview {width:100%;height:auto;border:1px solid var(--line);border-radius:4px;background:white}
+.share-tools {margin-top:4px}
+.next-step {margin:4px 0 0!important}
+.rights .rights-state {max-width:240px;margin-top:8px}
+.follow-up {margin-top:18px;padding:14px 16px;border:1px solid #d8a77a;border-left-width:4px;background:#fbf4ea;border-radius:0 5px 5px 0;display:grid;gap:10px}
+.follow-up p {font-size:14px}
+
 /* Finding the item. */
 .find-form {display:grid;gap:7px}
 .find-form > .field {display:block}

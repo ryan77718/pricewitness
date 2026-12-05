@@ -23,6 +23,17 @@ async function write(db,owner,b){
     const sql=b.enabled?"INSERT OR IGNORE INTO reactions(thread,owner,kind) VALUES(?,?,?)":"DELETE FROM reactions WHERE thread=? AND owner=? AND kind=?";
     await db.prepare(sql).bind(t,owner,op).run();return {thread:t};
   }
+  // Speaking up: a shopper says they asked for money back, filed a complaint or shared the comparison, and later
+  // what happened. Each counts once per person and comparison, and only totals are ever shown.
+  if(op==="speak"||op==="outcome"){
+    const kinds=op==="speak"?{asked:"spoke-asked",filed:"spoke-filed",shared:"spoke-shared"}:{refund:"outcome-refund",credit:"outcome-credit",none:"outcome-none",waiting:"outcome-waiting"};
+    const kind=Object.hasOwn(kinds,b.kind)?kinds[b.kind]:null;
+    if(!t||example||!kind)throw new InputError(op==="speak"?"Choose what you did.":"Choose what happened.");
+    if(op==="speak"){await db.prepare("INSERT OR IGNORE INTO reactions(thread,owner,kind) VALUES(?,?,?)").bind(t,owner,kind).run();return {thread:t};}
+    await db.batch([db.prepare("DELETE FROM reactions WHERE thread=? AND owner=? AND kind LIKE 'outcome-%'").bind(t,owner),
+      db.prepare("INSERT INTO reactions(thread,owner,kind) VALUES(?,?,?)").bind(t,owner,kind)]);
+    return {thread:t};
+  }
   const alias=field(b.alias,32,"display name",true)||"Anonymous shopper";
   const key=identifier(b.key),now=new Date().toISOString();
   // A visitor's retry key cannot collide with another visitor's contribution.
