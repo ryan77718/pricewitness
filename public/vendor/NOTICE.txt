@@ -1,0 +1,22 @@
+Third-party files used by PriceWitness
+
+These files are unmodified copies of open-source packages from the npm registry. They run only in the
+shopper's browser, and only when the shopper chooses a screenshot or a barcode photo. PriceWitness
+serves them from its own address, so no outside website is contacted.
+
+tesseract/  Text reader for screenshots and shelf tags
+  tesseract.min.js, worker.min.js        tesseract.js 7.0.0        Apache License 2.0 (LICENSE-tesseract.js.txt)
+                                         https://github.com/naptha/tesseract.js
+  tesseract-core-simd-lstm.wasm.js       tesseract.js-core 6.1.2   Apache License 2.0 (LICENSE-tesseract.js-core.txt)
+                                         https://github.com/naptha/tesseract.js-core
+  eng.traineddata.gz                     @tesseract.js-data/eng 1.0.0, file 4.0.0_best_int/eng.traineddata.gz
+                                         English data from the Tesseract OCR project, Apache License 2.0
+                                         https://github.com/naptha/tessdata
+
+zxing/  Barcode reader, used when the browser has no built-in one (for example Safari on iPhone)
+  barcode-detector.js                    barcode-detector 3.2.5, file dist/iife/ponyfill.js   MIT (LICENSE-barcode-detector.txt)
+                                         https://github.com/Sec-ant/barcode-detector
+  zxing_reader.wasm                      zxing-wasm 3.1.8, file dist/reader/zxing_reader.wasm  MIT (LICENSE-zxing-wasm.txt)
+                                         https://github.com/Sec-ant/zxing-wasm
+                                         SHA-256 8451d7fe72f3d8e9ced56c7b6805e8bab88a0c218bfcd25c47c0a999e8188f3d,
+                                         the value barcode-detector 3.2.5 expects. The reader builds on zxing-cpp (Apache License 2.0).

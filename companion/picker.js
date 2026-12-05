@@ -91,3 +91,68 @@ export function pickVisiblePrice(watchId,until,offer,market) {
   document.addEventListener("click",select,true);document.addEventListener("keydown",escape,true);
   chrome.runtime.onMessage.addListener(onMessage);
 }
+
+// Injected only after "Check this price" found no price the store publishes. Keep it self-contained.
+// The shopper clicks the price they see and confirms it. Only that amount goes back to the helper,
+// which then opens PriceWitness. Nothing is sent anywhere else.
+export function pickPriceOnce(readId,until,prompt) {
+  const originalUrl=location.href;
+  const host=document.createElement("div");
+  host.style.cssText="all:initial;position:fixed;z-index:2147483647;bottom:16px;right:16px;max-width:min(360px,92vw)";
+  const root=host.attachShadow({mode:"closed"});
+  const box=document.createElement("div"),label=document.createElement("div"),use=document.createElement("button"),cancel=document.createElement("button");
+  box.style.cssText="padding:14px;background:#24352b;color:white;border-radius:6px;font:15px/1.45 system-ui;box-shadow:0 2px 14px #0004";
+  label.textContent=prompt;
+  use.hidden=true;use.textContent="Use this price";use.style.cssText="font:inherit;margin:8px 6px 0 0;padding:3px 8px;cursor:pointer";
+  cancel.textContent="Cancel";cancel.style.cssText="font:inherit;margin:8px 0 0 0;padding:3px 8px;cursor:pointer";
+  box.append(label,use,cancel);root.append(box);document.documentElement.append(host);
+  let element=null,picked=null,busy=false,ended=false;
+  const money=cents=>(cents/100).toLocaleString("en-US",{style:"currency",currency:"USD"});
+  function read(node) {
+    if(!(node instanceof HTMLElement)||!node.checkVisibility?.({checkOpacity:true,checkVisibilityCSS:true}))return null;
+    const match=/^(?:US\s*)?\$\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?$/.exec(String(node.innerText||"").trim());
+    if(!match)return null;
+    const cents=Number(match[1].replaceAll(",",""))*100+Number(match[2]||0);
+    return cents>0&&cents<=99999999999?cents:null;
+  }
+  // tell=false when the helper already knows the check is over.
+  function end(message,tell=true) {
+    if(ended)return;
+    ended=true;clearInterval(timer);document.removeEventListener("click",select,true);
+    document.removeEventListener("keydown",escape,true);chrome.runtime.onMessage.removeListener(onMessage);
+    if(tell)chrome.runtime.sendMessage({action:"read-ended",readId}).catch(()=>{});
+    if(message){label.textContent=message;use.remove();cancel.remove();setTimeout(()=>host.remove(),4000)}else host.remove();
+  }
+  function escape(e){if(e.key==="Escape")end()}
+  function onMessage(m){if(m.action==="read-end"&&m.readId===readId)end(null,false)}
+  function choose(node,cents,message) {
+    element=node;picked=cents;use.hidden=cents===null;
+    label.textContent=message||(cents===null?"Click one price you can see, like $18.25.":"Use "+money(cents)+"? Or click a different price.");
+  }
+  function select(e) {
+    if(!e.isTrusted||busy||e.composedPath().includes(host))return;
+    e.preventDefault();e.stopImmediatePropagation();
+    let node=e.target;
+    for(let i=0;i<4 && node && read(node)===null;i++)node=node.parentElement;
+    const cents=node?read(node):null;
+    choose(cents===null?null:node,cents);
+  }
+  use.onclick=async e=>{
+    if(!e.isTrusted||picked===null||busy)return;
+    if(location.href!==originalUrl||Date.now()>=until)return end("This price check ended. Click Check this price to try again.");
+    const now=element?.isConnected?read(element):null;
+    if(now===null)return choose(null,null,"That price is gone. Click the price you see.");
+    if(now!==picked)return choose(element,now,"The price changed. Use "+money(now)+"?");
+    busy=true;
+    try {
+      const reply=await chrome.runtime.sendMessage({action:"read-picked",readId,cents:now});
+      if(reply?.error)return end(reply.error,false);
+      end("Opening PriceWitness…",false);
+    }catch{end("Could not reach the PriceWitness helper. Click Check this price to try again.",false)}
+    finally{busy=false}
+  };
+  cancel.onclick=()=>end();
+  const timer=setInterval(()=>{if(Date.now()>=until||location.href!==originalUrl)end("This price check ended. Click Check this price to try again.")},2000);
+  document.addEventListener("click",select,true);document.addEventListener("keydown",escape,true);
+  chrome.runtime.onMessage.addListener(onMessage);
+}

@@ -12,6 +12,23 @@
 .door-ways {display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;font-size:13px;color:var(--muted)}
 .door-ways .text-btn {font-size:13px}
 #featured {margin-top:clamp(22px,3vw,40px)}
+.door-read,.read-ways {display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;font-size:13px;color:var(--muted)}
+.door-read {margin-top:4px}
+.read-ways {margin-top:14px}
+.door-read .small-btn,.read-ways .small-btn {font-size:13px;padding:9px 13px}
+.read-status {display:flex;align-items:center;gap:10px;font-size:14px;color:#3a433a;min-height:40px}
+.spinner {width:18px;height:18px;border-radius:50%;border:2.5px solid #d7dbd0;border-top-color:var(--ink);animation:spin .8s linear infinite;flex:none}
+@keyframes spin {to {transform:rotate(360deg)}}
+.price-choices {margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:4px;display:flex;flex-wrap:wrap;gap:8px;background:#fafaf6}
+.price-choices legend {font-weight:650;font-size:14px;padding:0 4px}
+.price-choices label {display:flex;align-items:baseline;gap:6px;padding:7px 11px;border:1px solid #bfc6ba;border-radius:20px;background:white;cursor:pointer;font-size:14px}
+.price-choices label:has(input:checked) {background:var(--ink);border-color:var(--ink);color:white}
+.price-choices label:has(input:focus-visible) {outline:2px solid var(--burnt);outline-offset:2px}
+.price-choices input {position:absolute;opacity:0;pointer-events:none}
+.price-choices span {font:600 14px var(--mono)}
+.price-choices small {font-size:11px;opacity:.8}
+.read-note {display:flex;align-items:flex-start;gap:6px;margin:8px 0;font-size:12px;line-height:1.5;color:var(--muted)}
+.read-note q {font-style:italic;color:var(--ink)}
 
 /* Finding the item. */
 .find-form {display:grid;gap:7px}

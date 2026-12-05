@@ -1,10 +1,13 @@
-import {readFile,writeFile,mkdir,readdir,cp,rename} from "node:fs/promises";
+import {readFile,writeFile,mkdir,readdir,cp,rename,rm} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {extname} from "node:path";
 import {companionZip} from "./companion-zip.mjs";
 const types={".webmanifest":"application/manifest+json",".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".svg":"image/svg+xml",".jpg":"image/jpeg",".png":"image/png",".webp":"image/webp"};
 const assets={};
-for(const name of await readdir("public")){
+for(const entry of await readdir("public",{withFileTypes:true})){
+  // Folders (public/vendor) hold large reader files. They are copied to dist/static and served as plain files, not built into the Worker.
+  if(!entry.isFile())continue;
+  const name=entry.name;
   const content=await readFile("public/"+name);
   const etag = '"' + createHash("sha256").update(content).digest("hex") + '"';
   assets[name]={type:types[extname(name)],etag,body:content.toString("base64")};
@@ -21,5 +24,6 @@ await mkdir("dist/server",{recursive:true});await mkdir("dist/.openai",{recursiv
 const staging = "dist/server/build-" + process.pid + ".tmp";
 await writeFile(staging,"const assets="+JSON.stringify(assets)+";\n"+data+"\n"+api+"\n"+runtime);
 await rename(staging,"dist/server/index.js");
+await rm("dist/static",{recursive:true,force:true});await cp("public/vendor","dist/static/vendor",{recursive:true});
 await cp(".openai/hosting.json","dist/.openai/hosting.json");await cp("drizzle","dist/.openai/drizzle",{recursive:true});
 console.log("Built PriceWitness with "+Object.keys(assets).length+" assets.");
