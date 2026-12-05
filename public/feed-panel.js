@@ -80,7 +80,7 @@ export function createFeedPanel({dialog,show,field,button,h,requireAccess,openRe
       <h3>From your browser</h3><ol class="privacy-list">
       <li><a href="/price-companion.zip" download>Download the browser companion</a> and unzip it.</li>
       <li>Open Extensions in Chrome or Edge, turn on Developer mode, choose <strong>Load unpacked</strong> and select the unzipped folder containing manifest.json.</li>
-      <li>Open the companion, paste the code and pair. On the matching ${h(provider)} offer, select a visible price and confirm it to share subsequent changes for up to 15 minutes.</li></ol>
+      <li>Click the helper, open <strong>Share price changes with a feed</strong>, paste the code and pair. On the matching ${h(provider)} offer, pick the price you see and confirm it. Changes to that price are shared for up to 15 minutes.</li></ol>
       <details><summary>Connect your own app or shortcut</summary><p>Send a JSON POST to <code>${h(endpoint)}</code>. Use the part after the # as the bearer token. Retry an event with the same ID, amount and observation time.</p>
       <pre>Authorization: Bearer YOUR_TOKEN
 Content-Type: application/json

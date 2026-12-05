@@ -18,7 +18,7 @@
 <main class="methods">
   <h1>Methods and data</h1>
   <p class="lede">PriceWitness collects the prices real shoppers were shown for the same offer, so differences that companies normally keep private can be seen side by side. This page explains how reports are matched, what each field means, how records are protected from tampering, what stays private and what the data can and cannot show. It is written for shoppers, reporters, researchers and regulators alike.</p>
-  <nav class="toc" aria-label="On this page"><a href="#records">What a report is</a><a href="#matching">Matching</a><a href="#reading">Reading a comparison</a><a href="#answer">The price check answer</a><a href="#price-checks">Price checks</a><a href="#tiers">Evidence levels</a><a href="#fingerprints">Fingerprints</a><a href="#privacy">Privacy</a><a href="#dictionary">Data dictionary</a><a href="#wording">Wording and corrections</a><a href="#limits">Limits</a></nav>
+  <nav class="toc" aria-label="On this page"><a href="#records">What a report is</a><a href="#matching">Matching</a><a href="#reading">Reading a comparison</a><a href="#answer">The price check answer</a><a href="#read-for-you">Reading for the shopper</a><a href="#price-checks">Price checks</a><a href="#tiers">Evidence levels</a><a href="#fingerprints">Fingerprints</a><a href="#privacy">Privacy</a><a href="#dictionary">Data dictionary</a><a href="#wording">Wording and corrections</a><a href="#limits">Limits</a></nav>
 
   <section id="records">
     <h2>What a report is</h2>
@@ -84,6 +84,17 @@
     <p><strong>One-tap “Add my price.”</strong> It adds the price with the time it was seen, and, if the shopper leaves them in, the device type, app or website, the two quick answers (signed in, member) and their state. All of these are shown before the tap and can be changed. The setup answers and state follow the usual privacy rules: totals only, once 3 people have reported.</p>
   </section>
 
+  <section id="read-for-you">
+    <h2>Reading for the shopper</h2>
+    <p>Shoppers don't have to type what they saw. Three helpers read it for them, and all three work on the shopper's own device:</p>
+    <ul>
+      <li><strong>Screenshots.</strong> The words in a screenshot are read in the browser by Tesseract, an open-source text reader. PriceWitness keeps the store name and the amounts, each labeled as a price, total, fee, tax, tip, was-price or unit price by the words next to it, and the words of a personalized-price notice (only the notice's own words, never the rest of its line). The shopper picks which amount was their price, and can untick the fees, total and was-price before adding it. The rest of the words (names, addresses, order numbers) are never sent anywhere, and are not used to search.</li>
+      <li><strong>Barcodes and shelf tags.</strong> A photo of a barcode is read by the browser's own barcode reader, or by the open-source zxing reader where the browser has none (as in Safari on iPhone). The barcode number finds the item; the price and any was-price on a shelf tag are read like a screenshot.</li>
+      <li><strong>The browser helper.</strong> On a computer, the shopper clicks the helper on a store's page. Only then does it read the product details the store already publishes for search engines: name, item number or barcode number, price, crossed-out price, and on checkout pages the fees and total. It opens PriceWitness with what it read, after the # in the address, which browsers never send to a server. The page's address is not passed on.</li>
+    </ul>
+    <p>The reading files are served from PriceWitness itself; no outside site is contacted. The item number, the item name from a store's page and the store name are used to find the item; amounts never are. The shopper sees everything that was read before checking. If they add their price, a fingerprint of the picture or page goes with it as proof (evidence level 1), and the picture or page capture stays on their device. What was read goes with the price only while the price is one that was read; if the shopper types a different price, it is left out. What arrives from the browser helper is added only if the shopper ticks it, because a web link could be made to look like the helper's.</p>
+  </section>
+
   <section id="price-checks">
     <h2>Organized price checks</h2>
     <p>A <strong>price check</strong> is a scheduled test: a group of volunteers looks up the same offers at the same time and reports what they see. Reports carry a short <strong>price check code</strong> (for example <code>clt-grocery-1</code>) and are kept in their own comparisons, separate from everyday reports. Within a price check, all prices for the same offer land in one comparison no matter how the clock windows fall, and the comparison shows how many minutes apart the prices were seen.</p>
@@ -97,7 +108,7 @@
       <thead><tr><th scope="col">Level</th><th scope="col">What it means</th></tr></thead>
       <tbody>
         <tr><td>0 · Typed report</td><td>Entered by hand with no attached proof.</td></tr>
-        <tr><td>1 · Screenshot fingerprint</td><td>The shopper chose a screenshot when reporting. Their browser computed the screenshot's fingerprint; only the fingerprint was sent. The shopper keeps the image.</td></tr>
+        <tr><td>1 · Proof kept</td><td>The price came with a screenshot, a shelf-tag photo, or a store page read by the browser helper. The shopper's browser computed a fingerprint of it; only the fingerprint was sent. The shopper keeps the picture or the page capture.</td></tr>
         <tr><td>2 · Page capture</td><td>Captured by the browser companion or a connected app at the moment of viewing, with a fingerprint of the page text around the price. The page text stays on the shopper's device.</td></tr>
         <tr><td>3 · Archived page <span class="planned">planned</span></td><td>Adds a full saved copy of the page and an independent archive capture.</td></tr>
         <tr><td>4 · Controlled test <span class="planned">planned</span></td><td>Part of a price check with a control pair and a roster of participants.</td></tr>
@@ -111,7 +122,7 @@
     <ul>
       <li><strong>Record fingerprint:</strong> computed by the site when a sighting is received. It is SHA-256 of the JSON array <code>["pw-evidence-v1", salt, id, comparison id, price in cents, crossed-out price, fees, checkout total, search position, notice, notice wording, setup answers, state, time seen, proof fingerprint, price check code, evidence level, time received]</code>. The <strong>salt</strong> is a random code kept privately with each record; it stops anyone from working out the private answers (setup, state, exact time) by trying combinations against the public fingerprint. Missing numbers are <code>null</code>, missing text is an empty string, and setup answers are written as JSON with their keys in alphabetical order.</li>
       <li><strong>Page capture fingerprint:</strong> SHA-256 of <code>["pw-page-v1", page address without its query string, time seen, price in cents, page text]</code>, computed in the shopper's browser.</li>
-      <li><strong>Screenshot fingerprint:</strong> SHA-256 of the image file exactly as saved.</li>
+      <li><strong>Proof fingerprint:</strong> SHA-256 of the screenshot or photo file exactly as saved, or of the browser helper's record of what it read on the page.</li>
     </ul>
     <p>Every record fingerprint is added to a public <strong>daily list</strong>, one per line in sorted order. The list for any day is published at <code>/api/ledger?day=YYYY-MM-DD&amp;format=text</code>, and the fingerprint of that text file is the day's <strong>root</strong>. Anyone holding a full record can recompute its fingerprint, find it in that day's list and confirm the list's root. The list keeps a fingerprint even if the shopper later removes their report. When a shopper's newer price replaces their older one in the same local comparison, only the newer record is kept; the older fingerprint stays in the list.</p>
     <p>To show that no list was rewritten after the fact, each completed day's list is meant to be stamped by two independent timestamp services (the RFC 3161 standard) and saved in the project's public code repository. <strong>This step is set up but not yet running on a schedule</strong>; until it is, the daily lists are not independently timestamped.</p>

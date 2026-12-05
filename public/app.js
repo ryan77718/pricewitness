@@ -6,6 +6,7 @@ import {mountPricePlot} from "./price-plot.js";
 import {evidenceFields,readEvidence,evidenceBadges,evidenceSummary} from "./evidence-form.js";
 import {testCode} from "./evidence.js";
 import {createCheck} from "./check.js";
+import {noticeWords} from "./read-text.js";
 
 const $ = selector => document.querySelector(selector);
 const dialog = $("#dialog");
@@ -361,6 +362,7 @@ document.addEventListener("click",async e=>{
       }
       case "check-item":return await check.answer(id);
       case "phone-share":return check.phoneHelp();
+      case "pick-image":return check.pickImage(b.dataset.kind);
       case "how":case "privacy":case "guidelines":return show(...information[action]);
       case "profile":return profile();
       case "feeds":return feedPanel.open();
@@ -488,10 +490,30 @@ if(joined){
 }
 // Shared text arrives after the # in the address, which browsers never send to the server. It is cleared right away.
 // A phone can also hand a new share to a page that is already open, so changes to the # are watched too.
+// The browser helper opens /#read=1&from=helper&store=…&code=…&name=…&cents=… with what it read on a store's page.
+// Only those fields are used, each checked; anything else after the # is ignored.
+function helperRead(shared) {
+  const amount=key=>{const v=shared.get(key);return v&&/^\d{1,11}$/.test(v)?Number(v):null};
+  const text=(key,max)=>(shared.get(key)||"").replace(/\s+/g," ").trim().slice(0,max);
+  const store=text("store",80),provider=Object.hasOwn(markets,store)?store:"";
+  const evidence={};
+  for(const [key,field] of [["list","listCents"],["fees","feesCents"],["total","totalCents"]])if(amount(key)!==null)evidence[field]=amount(key);
+  // Only the notice's own words are kept, never the rest of a sentence.
+  if(["near-price","behind-link","elsewhere"].includes(shared.get("notice"))&&noticeWords(text("noticeText",300)))
+    Object.assign(evidence,{notice:shared.get("notice"),noticeText:noticeWords(text("noticeText",300))});
+  if(/^[a-f0-9]{64}$/.test(shared.get("proof")||""))evidence.proofHash=shared.get("proof");
+  const usd=!shared.get("currency")||shared.get("currency")==="USD";
+  // An item name that looks like a web address, an email address or an order number is dropped, not searched.
+  const name=text("name",120),code=text("code",48);
+  const safeName=/https?:|www\.|@|\d{7,}|\border\b|\baccount\b/i.test(name)?"":name;
+  return {source:"helper",read:{provider,site:provider||store,code:/^[A-Za-z0-9-]{3,48}$/.test(code)?code:"",name:safeName,cents:usd?amount("cents"):null},
+    evidence,seenAt:new Date().toISOString()};
+}
 async function openShared() {
   const shared=new URLSearchParams(location.hash.slice(1));
-  if(!shared.has("check") && shared.get("share")!=="1")return false;
+  if(!shared.has("check") && shared.get("share")!=="1" && shared.get("read")!=="1")return false;
   history.replaceState(null,"",location.pathname+location.search);
+  if(shared.get("read")==="1"){await check.find("",helperRead(shared));return true}
   const provider=shared.get("provider"),cents=shared.get("cents");
   await check.find(shared.get("check")||"",{source:"share",provider:provider&&Object.hasOwn(markets,provider)?provider:"",
     cents:cents!==null&&/^\d{1,11}$/.test(cents)?Number(cents):null});
@@ -502,7 +524,7 @@ if(await openShared()) {
   // The shared price is open in the check.
 } else if(requested && startUrl.searchParams.get("check")==="1") {
   const pending=check.resumePending(requested);
-  await check.answer(requested,pending?{cents:pending.cents,seenAt:pending.seenAt,source:pending.source}:{});
+  await check.answer(requested,pending?{cents:pending.cents,seenAt:pending.seenAt,source:pending.source,evidence:pending.evidence}:{});
 } else if(requested)await openDetail(requested);
 else if(startUrl.searchParams.get("view")==="feeds")await feedPanel.open();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("/share-worker.js",{type:"module"}).catch(()=>{});

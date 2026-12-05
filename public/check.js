@@ -5,6 +5,7 @@ import {windowLabel} from "./markets.js";
 import {shopperStates} from "./evidence.js";
 import {icon} from "./icons.js";
 import {answerWords,sureness,ordinaryReasons,recheckKinds,pairWords,readMoney,readWhat,searchPlan,thingFor,usualRange,whenPhrase,MIN_PEOPLE} from "./answer.js";
+import {readScreen,priceChoices,productCode,noticeWords} from "./read-text.js";
 
 const STATE_KEY = "pricewitness-state";          // The shopper's state, remembered on this device only.
 const PENDING_KEY = "pricewitness-pending-check"; // A check waiting for sign-in, kept for this tab only.
@@ -28,6 +29,7 @@ function moneySymbol(currency) {
 }
 const deviceWords = {phone:"on a phone", tablet:"on a tablet", computer:"on a computer"};
 const surfaceWords = {app:"in the app", website:"on the website"};
+const sourceSurface = {share:"app", link:"website", helper:"website"};
 const verdictIcons = {more:"up-right", less:"down-right", same:"check", few:"dots"};
 
 export function createCheck({dialog,show,h,request,requireAccess,openDetail,startNew,afterAdd,toast}) {
@@ -37,46 +39,107 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
   const pressed = value => 'aria-pressed="' + !!value + '"';
 
   // Step 1: what did you buy?
+  // extras.read holds what a reader already found (browser helper, screenshot, barcode). extras.choices are the amounts
+  // read from a picture, for the shopper to pick from. extras.evidence (fees, total, was-price, notice, proof fingerprint)
+  // is added with the price only if the shopper adds it.
   async function find(text = "", extras = {}) {
     const stamp = ++generation;
     current = null;
     // Text shared from another app can hold order numbers, names or addresses. It is read only for the
     // store, a link and a price, and only those are shown and searched. Words the shopper types are searched.
     const shared = extras.source === "share" && !extras.refined;
-    const what = readWhat(text, {shared});
-    if (extras.provider && !what.provider) Object.assign(what,{provider:extras.provider,site:extras.provider});
+    const prefilled = extras.read && !extras.refined;
+    const what = prefilled ? {provider:"", site:"", code:"", name:"", cents:null, words:"", link:false, ...extras.read} : readWhat(text, {shared});
+    if (extras.provider && !what.provider) Object.assign(what,{provider:extras.provider,site:extras.site||extras.provider});
     if (extras.cents != null && what.cents == null) what.cents = extras.cents;
     const source = extras.source || (what.link ? "link" : "typed");
-    lastFind = {text, extras};
+    lastFind = {text, extras, what, cents: what.cents};
+    const shown = prefilled || shared ? [what.site, what.name || what.code].filter(Boolean).join(" ") : text || what.provider;
     show("Check a price", `<p class="side-sub">Find the same thing other people checked, then see how your price compares. Your price stays on your device.</p>
       <form class="find-form" id="find-form" role="search">
         <label class="field" for="find-what">What did you buy?</label>
-        <div class="find-row"><input id="find-what" name="what" value="${h(shared ? [what.provider, what.name || what.code].filter(Boolean).join(" ") : text || what.provider)}" maxlength="2000" autocomplete="off" placeholder="Paste a link, or type the store and item">
+        <div class="find-row"><input id="find-what" name="what" value="${h(shown)}" maxlength="2000" autocomplete="off" placeholder="Paste a link, or type the store and item">
         <button type="submit" class="primary">Find it</button></div>
         <small class="form-note">For example: “Uber to the airport”, “Harris Teeter eggs”, or a link to a product page.</small>
       </form>
+      <div class="read-ways"><span>Or let PriceWitness read it:</span>
+        <button type="button" class="small-btn" data-check="pick-image" data-kind="screenshot">${icon("layers",14)}Use a screenshot</button>
+        <button type="button" class="small-btn" data-check="pick-image" data-kind="barcode">${icon("grid",14)}Scan a barcode</button></div>
       <div id="find-read"></div><div id="find-results" aria-live="polite"></div>`,"check");
     const form = dialog.querySelector("#find-form");
     form.onsubmit = event => {
       event.preventDefault();
       const value = form.elements.what.value.trim();
-      // A shared price carries over while the shopper only refines the search words.
-      find(value, value ? {...extras, cents: what.cents, refined: true} : {});
+      // What was read or shared carries over while the shopper only changes the search words.
+      find(value, value ? {...extras, read:undefined, provider:what.provider, site:what.site, cents:lastFind.cents, refined:true} : {});
     };
-    if (!text && !what.provider) {form.elements.what.focus(); return;}
+    dialog.querySelector("#find-read").innerHTML = readout(what, extras);
+    if (!text && !prefilled && !what.provider) {form.elements.what.focus(); return;}
     if (!searchPlan(what).length) {
-      dialog.querySelector("#find-read").innerHTML = '<p class="read-facts">We couldn\'t tell the store or item from what you shared. Type the store and item above.</p>';
+      dialog.querySelector("#find-read").insertAdjacentHTML("beforeend", '<p class="read-facts">' + (prefilled ?
+        "We couldn't tell the store or item from this. Type the store and item above." :
+        "We couldn't tell the store or item from what you shared. Type the store and item above.") + "</p>");
       form.elements.what.focus();
       return;
     }
-    const facts = [];
+    await search(what, stamp, source);
+  }
+
+  // What was read, shown before anything else happens. Amounts from a picture are offered as choices.
+  function readout(what, extras) {
+    const facts = [], money = cents => price(cents,"USD"), e = extras.evidence || {};
     if (what.site) facts.push("Store: " + what.site);
     if (what.code) facts.push("Item number: " + what.code);
     if (what.name) facts.push("Item: " + what.name);
-    if (what.cents != null) facts.push("Price: " + price(what.cents,"USD"));
-    dialog.querySelector("#find-read").innerHTML = facts.length ? '<p class="read-facts"><span>We read:</span> ' + facts.map(f=>"<b>"+h(f)+"</b>").join("") + "</p>" :
+    const choices = extras.choices || [];
+    if (what.cents != null && choices.length < 2) facts.push("Price: " + money(what.cents));
+    if (e.listCents != null) facts.push("Was: " + money(e.listCents));
+    if (e.feesCents != null) facts.push("Fees: " + money(e.feesCents));
+    if (e.totalCents != null) facts.push("Total: " + money(e.totalCents));
+    let html = facts.length ? '<p class="read-facts"><span>We read:</span> ' + facts.map(f => "<b>" + h(f) + "</b>").join("") + "</p>" :
       what.link ? '<p class="read-facts">We couldn\'t read the store from this link. Try typing the store and item instead.</p>' : "";
-    await search(what, stamp, source);
+    if (choices.length > 1) html += `<fieldset class="price-choices"><legend>Which is the price you saw?</legend>${choices.map((c, i) =>
+      `<label><input type="radio" name="read-price" value="${c.cents}" ${c.cents === what.cents ? "checked" : ""}><span>${h(money(c.cents))}</span><small>${h(c.label)}</small></label>`).join("")}</fieldset>`;
+    if (e.noticeText) html += '<p class="read-note">The page said: <q>' + h(e.noticeText) + "</q></p>";
+    if (["screenshot","barcode"].includes(extras.source)) html += '<p class="read-note">' + icon("shield",13) + " Your picture stays on this device. If you add your price, only a fingerprint of the picture goes with it, as proof.</p>";
+    if (extras.source === "barcode" && !what.code) html += '<p class="read-note">We couldn\'t find a barcode in this photo. Try again closer, or type the number under the barcode.</p>';
+    return html;
+  }
+
+  // A screenshot or a barcode photo, read on this device.
+  function pickImage(kind) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    if (kind === "barcode") input.capture = "environment";
+    input.onchange = () => {if (input.files[0]) fromImage(input.files[0], kind);};
+    input.click();
+  }
+  async function fromImage(file, kind) {
+    const stamp = ++generation;
+    current = null;
+    show(kind === "barcode" ? "Scan a barcode" : "Read a screenshot", `<p class="read-status" role="status"><span class="spinner" aria-hidden="true"></span><span id="read-status">Reading on your device. Nothing is uploaded.</span></p>`, "check");
+    const status = dialog.querySelector("#read-status");
+    const say = text => {if (stamp === generation && live(status)) status.textContent = text;};
+    try {
+      const reader = await import("./reader.js");
+      const [proofHash, code, text] = await Promise.all([
+        reader.fingerprint(file),
+        kind === "barcode" ? reader.readBarcode(file).catch(() => "") : "",
+        reader.readText(file, say).catch(error => {if (kind === "barcode") return ""; throw error;})
+      ]);
+      if (stamp !== generation || !live(status)) return;
+      const read = readScreen(text);
+      const evidence = {proofHash};
+      for (const key of ["listCents","feesCents","totalCents"]) if (read[key] != null) evidence[key] = read[key];
+      if (read.notice) Object.assign(evidence, {notice:read.notice, noticeText:read.noticeText});
+      // A screenshot's file time is when it was taken.
+      const taken = file.lastModified, seenAt = taken && taken <= Date.now() && Date.now() - taken < 7 * 86400000 ? new Date(taken) : new Date();
+      return find("", {source:kind, read:{provider:read.store, site:read.store, code:productCode(code), cents:read.guess},
+        choices:priceChoices(read), evidence, readAmounts:read.amounts.map(a => a.cents), seenAt:seenAt.toISOString()});
+    } catch (error) {
+      if (stamp === generation && live(status)) show("We couldn't read that picture", '<p>' + h(error.message || "Try another picture.") + '</p><div class="detail-tools"><button type="button" class="primary" data-check="find">Type it instead</button></div>', "check");
+    }
   }
 
   // Rides, delivery and other local offers come in clock windows. The answer compares with every recent
@@ -136,7 +199,10 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     }
     if (stamp !== generation || !live(waiting)) return;
     current = {stats, cents:options.cents ?? null, seenAt:options.seenAt ? new Date(options.seenAt) : new Date(),
-      source:options.source || "", taps:{}, device:guessDevice(), surface:options.source === "share" ? "app" : options.source === "link" ? "website" : "",
+      source:options.source || "", taps:{}, device:guessDevice(), surface:sourceSurface[options.source] || "", evidence:options.evidence || {},
+      // What was read goes with the price only while the price is one the reader saw. From a picture read here it is
+      // included unless the shopper unticks it; from a link (the browser helper) only if they tick it.
+      readAmounts:options.readAmounts || [], includeRead:options.source !== "helper",
       state:remembered(STATE_KEY), addKey:null, added:false, addedCents:null, recheck:null};
     const url = new URL(location.href);
     url.search = ""; url.hash = ""; url.searchParams.set("item",id); url.searchParams.set("check","1");
@@ -250,6 +316,19 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     return [ "seen " + seenWords(current.seenAt), deviceWords[current.device], surfaceWords[current.surface], current.state && "in " + current.state ]
       .filter(Boolean).map(h).join(" · ");
   }
+  // What a reader found, if it still matches the price and the shopper keeps it ticked.
+  function readMatches() {
+    return Object.keys(current.evidence).length > 0 && current.readAmounts.includes(current.cents);
+  }
+  function readEvidence() {
+    return readMatches() && current.includeRead ? current.evidence : {};
+  }
+  function readWords() {
+    const e = current.evidence, money = formatter(current.stats.currency);
+    return [e.listCents != null && "was " + money(e.listCents), e.feesCents != null && "fees " + money(e.feesCents),
+      e.totalCents != null && "total " + money(e.totalCents), e.notice && "the personalized-price notice",
+      e.proofHash && "a fingerprint of " + (current.source === "helper" ? "the page" : "your picture") + " (it stays with you)"].filter(Boolean).join(" · ");
+  }
   function option(value,text,selected){return '<option value="' + h(value) + '" ' + (value === selected ? "selected" : "") + ">" + h(text) + "</option>"}
   function addPanel() {
     const {stats} = current;
@@ -261,6 +340,9 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
       <p class="part-sub">Add your price to this comparison. Your name isn't shown.</p>
       <div class="taps">${tap("signedIn","Signed in?")}${tap("member","Member or rewards account?")}</div>
       <p class="add-facts">We'll also add: <span id="add-facts">${facts()}</span> <button type="button" class="text-btn" data-check="more" aria-expanded="false" aria-controls="add-more">Change</button></p>
+      ${readMatches() ? `<label class="add-read"><input type="checkbox" name="include-read" ${current.includeRead ? "checked" : ""}>
+        <span>Also add what ${current.source === "helper" ? "the browser helper read on the page" : "was read from your picture"}: ${h(readWords())}</span></label>` : ""}
+      ${stats.offer_spec && Date.now() - current.seenAt > 23.5 * 3600000 ? `<p class="note-box">This kind of comparison only takes prices from the last 24 hours, so a price seen ${h(seenWords(current.seenAt))} can't be added here.</p>` : ""}
       <div id="add-more" class="add-more" hidden><div class="form-row">
         <label class="field">When you saw it<input type="datetime-local" name="seenAt" value="${localInput(current.seenAt)}" max="${localInput(new Date())}"></label>
         <label class="field">Phone or computer?<select name="device">${option("","Not sure",current.device)}${option("phone","Phone",current.device)}${option("tablet","Tablet",current.device)}${option("computer","Computer",current.device)}</select></label>
@@ -282,13 +364,14 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
   async function add(button,pair) {
     const c = current, {stats} = c;
     // Keep the check in this tab so it comes back after signing in.
-    try {sessionStorage.setItem(PENDING_KEY,JSON.stringify({id:stats.id,cents:c.cents,seenAt:c.seenAt.toISOString(),source:c.source}))} catch {}
+    try {sessionStorage.setItem(PENDING_KEY,JSON.stringify({id:stats.id,cents:c.cents,seenAt:c.seenAt.toISOString(),source:c.source,evidence:c.evidence}))} catch {}
     if (!requireAccess()) return;
     try {sessionStorage.removeItem(PENDING_KEY)} catch {}
     const error = dialog.querySelector(pair ? "#pair-result" : "#add-error");
     button.disabled = true;
     const prices = [];
-    if (!pair || !c.added) prices.push({cents:c.cents, at:c.seenAt, conditions:conditionsFor(pair ? recheckKinds[pair.kind].conditions[0] : {})});
+    // What was read (fees, total, was-price, notice, proof) belongs to the first price only.
+    if (!pair || !c.added) prices.push({cents:c.cents, at:c.seenAt, conditions:conditionsFor(pair ? recheckKinds[pair.kind].conditions[0] : {}), evidence:readEvidence()});
     if (pair) prices.push({cents:pair.cents, at:pair.at, conditions:conditionsFor(recheckKinds[pair.kind].conditions[1])});
     // One key per add, kept for retries, so a retry never adds twice and a later add is never mistaken for a retry.
     c.addKey ??= crypto.randomUUID();
@@ -297,14 +380,14 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
         for (const [i,p] of prices.entries()) {
           const response = await fetch("/api/feeds",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"publish",
             spec:JSON.parse(stats.offer_spec),context:"",campaign:stats.campaign,eventId:c.addKey + "-" + i,cents:p.cents,observedAt:p.at.toISOString(),
-            conditions:p.conditions,shopperState:c.state})});
+            conditions:p.conditions,shopperState:c.state,...(p.evidence || {})})});
           const body = await response.json().catch(() => ({}));
           if (!response.ok) throw Error(body.error || "Couldn't add your price. Try again.");
         }
       } else {
         // Always anonymous, as the screen says, whatever name is saved for posts.
         await request(null,{action:"quote",key:c.addKey,thread:stats.id,alias:"",
-          quotes:prices.map(p => ({cents:p.cents,context:"",seen:localDay(p.at),observedAt:p.at.toISOString(),conditions:p.conditions,shopperState:c.state}))});
+          quotes:prices.map(p => ({cents:p.cents,context:"",seen:localDay(p.at),observedAt:p.at.toISOString(),conditions:p.conditions,shopperState:c.state,...(p.evidence || {})}))});
       }
       remember(STATE_KEY,c.state);
       c.addKey = null;
@@ -361,9 +444,12 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     if (act === "find") return find(lastFind?.text || "",lastFind?.extras || {});
     if (act === "pick") {
       const out = dialog.querySelector("#find-results");
-      return answer(b.dataset.id,{cents:out.dataset.cents === "" ? null : Number(out.dataset.cents),source:out.dataset.source});
+      const extras = lastFind?.extras || {};
+      return answer(b.dataset.id,{cents:lastFind?.cents ?? null,source:out.dataset.source,seenAt:extras.seenAt,evidence:extras.evidence,
+        readAmounts:extras.readAmounts || (extras.read?.cents != null ? [extras.read.cents] : [])});
     }
-    if (act === "new") return startNew(lastFind?.what || readWhat(""));
+    if (act === "new") return startNew({...(lastFind?.what || readWhat("")), cents:lastFind?.cents ?? null});
+    if (act === "pick-image") return pickImage(b.dataset.kind);
     if (!current) return;
     if (act === "details") return openDetail(current.stats.id);
     if (act === "friend") return askFriend(b);
@@ -398,6 +484,8 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     comparePair(event.target);
   });
   dialog.addEventListener("change",event => {
+    if (event.target.name === "read-price" && lastFind) {lastFind.cents = Number(event.target.value); return;}
+    if (event.target.name === "include-read" && current) {current.includeRead = event.target.checked; return;}
     if (!current || !event.target.closest("#add-more")) return;
     const {name,value} = event.target;
     if (name === "seenAt") {
@@ -416,5 +504,5 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
       return saved && saved.id === id ? saved : null;
     } catch {return null}
   }
-  return {find,answer,phoneHelp,resumePending};
+  return {find,answer,phoneHelp,resumePending,pickImage};
 }

@@ -1,7 +1,14 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Price companion</title><link rel="stylesheet" href="popup.css"></head>
-<body><h1>Price companion</h1><div id="paired" hidden><label id="choose" hidden>Paired feed<select id="feed-choice"></select></label><strong id="offer"></strong><p id="market"></p><p id="terms"></p>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PriceWitness</title><link rel="stylesheet" href="popup.css"></head>
+<body><h1>PriceWitness</h1>
+<p class="lead">Did you pay about what other people paid?</p>
+<button id="check" class="big">Check this price</button>
+<p class="note">Reads the price on this page only when you click. Nothing is sent until you choose to add your price on PriceWitness.</p>
+<p id="status" role="status"></p>
+<details id="captures-box"><summary>Your saved copies (<span id="capture-count">0</span>)</summary><p>Each time you check or share a price, a copy of what was read stays in this browser. PriceWitness only gets a fingerprint: a short code made from that copy. Download your copies and keep them. They show what the page said.</p><button class="secondary" id="export">Download copies</button><button class="secondary" id="clear-captures">Delete copies</button></details>
+<details id="feed-box"><summary>Share price changes with a feed</summary><p>Only for people who set up a price feed on PriceWitness. Most shoppers don't need this.</p>
+<div id="paired" hidden><label id="choose" hidden>Paired feed<select id="feed-choice"></select></label><strong id="offer"></strong><p id="market"></p><p id="terms"></p>
 <button id="pick">Select a price on this tab</button><p>Select one USD price on the matching offer and confirm the amount. Changes to that price are shared for up to 15 minutes while the tab is visible. Stop before changing the offer or location.</p>
 <button class="secondary" id="stop" hidden>Stop sharing</button><button class="secondary" id="forget">Forget connection</button></div>
-<button class="secondary" id="another" hidden>Pair another feed</button><form id="pair"><label>Connection code<input type="password" id="code" required autocomplete="off"></label><button>Pair feed</button></form>
-<details id="captures-box"><summary>Your page captures (<span id="capture-count">0</span>)</summary><p>Each shared price keeps a copy of the nearby page text in this browser. PriceWitness receives only its fingerprint. Download the copies and keep them: together with the fingerprint they show what the page said.</p><button class="secondary" id="export">Download captures</button><button class="secondary" id="clear-captures">Delete captures</button></details>
-<p id="status" role="status"></p><script type="module" src="popup.js"></script></body></html>
+<button class="secondary" id="another" hidden>Pair another feed</button><form id="pair"><label>Connection code<input type="password" id="code" required autocomplete="off"></label><button>Pair feed</button></form></details>
+<details id="settings"><summary>Settings</summary><form id="site-form"><label>PriceWitness address<input id="site" inputmode="url" required autocomplete="off" spellcheck="false"></label><button>Save address</button></form><p>Your price check opens here. Leave it as it is unless PriceWitness gives you a new address.</p></details>
+<script type="module" src="popup.js"></script></body></html>

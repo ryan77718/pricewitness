@@ -12,6 +12,8 @@ export default {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed",{status:405});
     const pages = {"/":"index.html","/methods":"methods.html"};
     const asset = assets[pages[path] || path.slice(1)];
+    // Large reader files (public/vendor) are served by the host as plain files when it provides them as ASSETS.
+    if (!asset?.type && path.startsWith("/vendor/") && env.ASSETS) return env.ASSETS.fetch(request);
     if (!asset?.type) return new Response("Page not found",{status:404});
     const headers = {
       "Content-Type":asset.type, "Cache-Control":"no-cache", "ETag":asset.etag,

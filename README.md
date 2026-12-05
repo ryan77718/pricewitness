@@ -8,6 +8,12 @@ The home page opens with **Check a price**. A shopper pastes a link or types the
 
 Links are read on the device for the store, item number and product name; the store's site is never visited. An iPhone Share shortcut can open `/#check=` followed by the URL-encoded shared text. Text after the `#` never reaches the server and is cleared from the address right away. The Android share target sends the store and a single price the same way.
 
+## Reading for the shopper
+
+The **Use a screenshot** and **Scan a barcode** buttons read a picture on the device (`public/reader.js`). Words are read by Tesseract and barcodes by the browser's `BarcodeDetector`, or by the zxing reader where there is none. `public/read-text.js` turns the words into a store and labeled amounts; only the store name and the amounts the shopper confirms are used. The browser helper (`companion/`) reads a store page only after the shopper clicks, and opens `/#read=1&from=helper&store=…&code=…&name=…&cents=…` with what it found.
+
+The reading files are unmodified copies of open-source packages in `public/vendor` (sources, versions and licences in `public/vendor/NOTICE.txt`). The build copies them to `dist/static/vendor` as plain files instead of building them into the Worker, because they are several megabytes. `npm start` serves them locally. A host must serve `dist/static` at the site root; the Worker hands `/vendor/…` requests to an `ASSETS` binding when one is configured.
+
 ## Explore prices
 
 The explorer opens with the newest comparison that has at least two sightings. The arrows browse up to four offers, with labeled examples filling any empty places. Select a price tag, bar, or dot to inspect the underlying reports. **Low & high** shows dates and conditions side by side.
