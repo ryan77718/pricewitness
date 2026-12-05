@@ -6,6 +6,8 @@ A community price-comparison site for products, travel, rides and subscriptions.
 
 The home page opens with **Check a price**. A shopper pastes a link or types the store and item (or shares from a phone), picks the matching item and types the price they saw. The device asks `GET /api/community?mode=answer&id=…` for what *other* people saw (the viewer's own prices are left out) and compares on the device, so the price is never sent unless the shopper taps **Add my price**. The answer is green, orange or gray, with how sure it is, ordinary reasons for a gap and one-minute double-checks (signed out, website versus app, or a friend's link `/?item=…&check=1`). The rules live in `public/answer.js` and on the methods page under "The price check answer"; the screens are in `public/check.js`.
 
+When nothing matches, the shopper starts a new comparison. The form asks only for what it needs (the store, the item with its size, and the price, plus the area for local offers); everything else folds under **Add details**. `public/markets.js` marks which details a store's form can skip (`variantOptional`, `optional: true`), and the Worker accepts those blank. Labelled examples also show the **What can I do?** steps, with nothing counted and sharing turned off.
+
 Links are read on the device for the store, item number and product name; the store's site is never visited. An iPhone Share shortcut can open `/#check=` followed by the URL-encoded shared text. Text after the `#` never reaches the server and is cleared from the address right away. The Android share target sends the store and a single price the same way.
 
 ## Reading for the shopper
@@ -57,6 +59,10 @@ Every sighting can carry optional evidence: the crossed-out "was" price, checkou
 Each stored sighting gets a SHA-256 record fingerprint (recipe in `worker/evidence.js` and on the methods page) that is appended to a public daily list at `GET /api/ledger` (`?day=YYYY-MM-DD&format=text` for the plain list; its SHA-256 is the day's root). Screenshots are fingerprinted in the shopper's browser and never uploaded. The browser companion fingerprints the page text around the selected price and keeps that text in the extension's local storage, where the shopper can download it.
 
 To stamp a completed day's list with two RFC 3161 timestamp services, run `node scripts/stamp-ledger.mjs https://your-site.example [YYYY-MM-DD]`; it writes `ledger/<day>.txt` and `.tsr` receipts to commit. Add `--no-stamp` to save the list without contacting the services.
+
+### Keeping the data honest
+
+One person can add up to 100 prices and post up to 20 comments in any 24 hours (connected apps are not counted toward the price limit). A price more than 3 times the middle price, or under a third of it, is labelled "Far from the other prices" once a comparison has 4 prices. It still shows on the chart and in the list, but the gap, the "$X apart" headline and the private price check's usual range leave it out (`farFromMiddle` in `public/data.js`, applied by `worker/read.js`; the answer says how many were left out). Anyone signed in can report someone else's comment once, and a comment reported by 3 different people is hidden from everyone but its author. The methods page explains all three under "Keeping the data honest".
 
 A price check code (for example `clt-grocery-1`) groups reports from one organized test into their own comparisons, with no clock windows. Volunteers can open `/?test=clt-grocery-1` to have the code filled in. Connected feeds take the code when they are created.
 

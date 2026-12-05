@@ -1,4 +1,4 @@
-import {categories,currencies,price,dayLabel} from "./data.js";
+import {categories,currencies,price,dayLabel,farFromMiddle} from "./data.js";
 import {catIcon,hydrateIcons,icon} from "./icons.js";
 import {createFeedPanel} from "./feed-panel.js";
 import {markets,windowLabel} from "./markets.js";
@@ -47,8 +47,21 @@ const check=createCheck({dialog,show,h,request,requireAccess,toast,
   // Nothing matched: start a new comparison with what the shopper typed, pasted or shared.
   startNew:what=>{
     const amount=what.cents!=null?(what.cents/100).toFixed(2):"";
-    if(what.provider&&Object.hasOwn(markets,what.provider))return feedPanel.compose({provider:what.provider,amount,productCode:what.code||undefined,offer:what.name||undefined},"publish");
-    return share({merchant:what.site||"",title:what.name||"",variant:what.code?"Item number "+what.code:"",category:"Retail",currency:"USD"},false,{amount});
+    // Keep what they typed as the item, minus the store's name, so they don't type it twice.
+    // Rides, travel and plans ask for something else there, so only stores get it.
+    const typed=what.link?"":String(what.words||"").trim();
+    const site=String(what.site||"").trim();
+    const at=site?typed.toLowerCase().indexOf(site.toLowerCase()):-1;
+    const rest=(at<0?typed:typed.slice(0,at)+" "+typed.slice(at+site.length)).replace(/\s+/g," ").replace(/^(?:\s|at\b|from\b|[-,:])+|(?:\s|\bat|\bfrom|[-,:])+$/gi,"").trim();
+    const item=(what.name||rest).slice(0,120);
+    if(what.provider&&Object.hasOwn(markets,what.provider)){
+      // A guess at how they got it, which they can change: a pasted link usually means it was shipped,
+      // a barcode photo that they were in the store.
+      const modes=markets[what.provider].modes;
+      const fulfillment=what.source==="link"&&modes.includes("Shipping")?"Shipping":what.source==="barcode"&&modes.includes("In store")?"In store":undefined;
+      return feedPanel.compose({provider:what.provider,amount,productCode:what.code||undefined,offer:(markets[what.provider].location==="store"?item:what.name)||undefined,fulfillment},"publish");
+    }
+    return share({merchant:site,title:item,variant:what.code?"Item number "+what.code:"",category:"Retail",currency:"USD"},false,{amount});
   }});
 function localDetails(t) {
   if(!t.period_start)return "";
@@ -64,11 +77,16 @@ function mark(t,full=false) {
   const label=t.saved?"Remove from saved":"Save";
   return button("save",icon("bookmark",16)+(full?(t.saved?"Saved":"Save"):""),(full?"small-btn ":"mark ")+(t.saved?"on":""),attr(t.id)+` aria-label="${label}" aria-pressed="${!!t.saved}"`);
 }
+// "Leaves out 1 price far from the others": said wherever the gap is shown, since the gap doesn't count those prices.
+const farOffNote=n=>n?"Leaves out "+n+" price"+(n===1?"":"s")+" far from the others":"";
 function row(t) {
-  const range = t.count===1 || t.low===t.high ? h(price(t.low,t.currency)) :
-    h(price(t.low,t.currency))+'<span class="range-dash"> – </span>'+h(price(t.high,t.currency));
+  // The range and the gap use the prices in the gap (gapLow to gapHigh): prices far from the others are left out.
+  const low=t.gapLow??t.low, high=t.gapHigh??t.high;
+  const range = (t.count===1 || low===high ? h(price(low,t.currency)) :
+    h(price(low,t.currency))+'<span class="range-dash"> – </span>'+h(price(high,t.currency)))+
+    (t.farOff?`<small class="range-note" title="${h(farOffNote(t.farOff))}">${t.farOff} far-off price${t.farOff===1?"":"s"} left out</small>`:"");
   const gap=t.count<2?'<span class="reporter-note">Just one</span>':
-    `<span class="gap-badge ${t.high===t.low?"flat":""}">${t.high>t.low?icon("up-right",12):""}${t.percent===null?h(price(t.high-t.low,t.currency)):t.percent+"%"}</span>`;
+    `<span class="gap-badge ${high===low?"flat":""}">${high>low?icon("up-right",12):""}${t.percent===null?h(price(high-low,t.currency)):t.percent+"%"}</span>`;
   return `<tr><td>${button("detail",thumb(t)+`<span class="item-info"><span class="item-name">${h(t.title)}</span><span class="item-meta">${h(t.merchant)}${t.market?" · "+h(t.market):""}<span class="mobile-count">· ${t.count.toLocaleString()} ${t.count===1?"price":"prices"}</span>${t.examples?"<em>Example</em>":""}</span>${t.period_start||t.campaign?'<small class="item-period">'+h(t.period_start?periodLabel(t):"Price check "+t.campaign)+'</small>':""}</span>`,"item-link",attr(t.id))}</td>
     <td class="range-data">${range}${t.currency==="USD"?"":` <small class="currency">${h(t.currency)}</small>`}</td>
     <td class="stat-n">${t.count.toLocaleString()}</td><td>${gap}</td><td class="save-cell">${mark(t)}</td></tr>`;
@@ -77,6 +95,8 @@ function renderShell() {
   const titles={feed:["Look up prices","See what people paid for the same thing."],saved:["Saved","Things you’re keeping an eye on."],mine:["My prices","Prices and comments you’ve added."]};
   $("#page-intro").hidden=state.view==="feed";
   $("#door").hidden=state.view!=="feed";
+  // On the home page the big "Check a price" box is right there, so the header's Check button steps aside.
+  document.body.classList.toggle("home",state.view==="feed");
   if(typeof check!=="undefined")showFollowUp();
   $("#page-title").textContent=titles[state.view][0];
   $("#page-sub").textContent=titles[state.view][1];
@@ -107,9 +127,11 @@ let selectedFeature = "";
 function renderFeature(t) {
   const src = featurePhotos[t.id];
   const index = featureChoices.findIndex(choice => choice.id === t.id);
-  const difference = t.low === t.high ? "Same price." : price(t.high - t.low, t.currency) + " apart.";
+  // The headline and the two price tags use the gap, which leaves out prices far from the others; the chart shows them all.
+  const low = t.gapLow ?? t.low, high = t.gapHigh ?? t.high;
+  const difference = low === high ? "Same price." : price(high - low, t.currency) + " apart.";
   const tags = t.plot.edges.map((edge,i) => {
-    const label = t.low === t.high ? "Price seen" : i === 0 ? "Lowest price" : "Highest price";
+    const label = t.plot.edges.length === 1 ? "Price seen" : i === 0 ? "Lowest price" : "Highest price";
     return button("edge", `<span>${label}</span><strong>${h(price(edge.cents,t.currency))}</strong><small>${h(edge.context)}</small>`,
       "price-ticket " + (i === 0 ? "low-ticket" : "high-ticket"), `data-edge="${i}" aria-label="${h(label + ", " + price(edge.cents,t.currency) + ". See these prices.")}"`);
   }).join("");
@@ -118,6 +140,7 @@ function renderFeature(t) {
     <span aria-label="Item ${index+1} of ${featureChoices.length}">${index+1} / ${featureChoices.length}</span>
     ${button("turn-feature",icon("down",17),"next-feature",'data-step="1" aria-label="Next example"')}</div>` : "";
   const holder = $("#featured");
+  holder.setAttribute("aria-label",(t.examples?"Example: same":"Same")+" thing, different prices");
   holder.innerHTML = `<article class="spotlight">
     <figure class="feature-figure">
       <div class="feature-art ${src ? "" : "type-only"}">
@@ -129,6 +152,7 @@ function renderFeature(t) {
     </figure>
     <header class="feature-story"><div class="feature-byline"><span>${h(t.merchant)}</span>${t.examples ? '<span class="sample-label">Example, not real prices</span>' : ''}</div>
       <h2>${h(featureSubjects[t.id] || t.title)} <em>${h(difference)}</em></h2>
+      ${t.farOff ? `<p class="far-note">${h(farOffNote(t.farOff))}.</p>` : ""}
       <p class="feature-offer">${h(featureSubjects[t.id] ? t.title : t.category)}<span aria-hidden="true"> · </span>${h(t.currency)}</p>
       <p class="feature-terms">${h(t.variant)}</p>${localDetails(t)}
     </header>
@@ -212,10 +236,14 @@ dialog.addEventListener("click",e=>{
   const r=dialog.getBoundingClientRect();
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();
 });
+// A price more than 3 times the middle price, or less than a third of it, may be a typo or a different item.
+// It stays listed with a label, and the gap leaves it out (farFromMiddle in data.js; methods page, "Keeping the data honest").
+const farFromOthers=(x,t)=>farFromMiddle(x.cents,t.median??t.plot?.median,t.count);
 function sightingRow(x,t,removal="") {
   // Other shoppers' times arrive rounded to the hour.
   const when=!x.observed_at?dayLabel(x.seen):x.rounded?new Date(x.observed_at).toLocaleString(undefined,{month:"short",day:"numeric",year:"numeric",hour:"numeric"})+" hour":new Date(x.observed_at).toLocaleString();
-  return `<div class="sighting-row"><strong>${h(price(x.cents,t.currency))}</strong><div>${h(x.context)}<small>${h(x.alias)} · ${h(when)} ${x.channel?" · "+h(x.channel):""} ${removal}</small>${evidenceBadges(x,cents=>price(cents,t.currency))}</div></div>`;
+  const odd=farFromOthers(x,t)?'<span class="odd-chip">Far from the other prices: not counted in the gap</span>':"";
+  return `<div class="sighting-row"><strong>${h(price(x.cents,t.currency))}</strong><div>${odd}${h(x.context)}<small>${h(x.alias)} · ${h(when)} ${x.channel?" · "+h(x.channel):""} ${removal}</small>${evidenceBadges(x,cents=>price(cents,t.currency))}</div></div>`;
 }
 function openBand(t,band) {
   const low=price(band.lo,t.currency),high=price(band.hi,t.currency);
@@ -256,7 +284,10 @@ function recordList(t) {
   const entries=list.map(x=>{
     const removal=x.own?button(comments?"remove-comment":"remove-quote","Remove","text-btn",attr(x.id)):"";
     const by=h(x.alias)+" · "+h(dayLabel(comments?x.created:x.seen));
-    return comments?`<div class="comment-row"><div>${h(x.body)}</div><small>${by} ${removal}</small></div>`:
+    // Anyone signed in can report someone else's comment once. After 3 reports it is hidden from everyone but its author.
+    const report=comments&&!x.own&&!t.examples?(x.reported?'<span class="reported-note">Reported</span>':button("report-comment","Report","text-btn",attr(x.id))):"";
+    const hidden=comments&&x.hidden?'<p class="form-note">Only you can see this comment now: several people reported it.</p>':"";
+    return comments?`<div class="comment-row"><div>${h(x.body)}</div><small>${by} ${removal}${report}</small>${hidden}</div>`:
       sightingRow(x,t,removal);
   }).join("");
   return entries+(!list.length?'<p class="muted">No comments yet.</p>':"")+
@@ -300,11 +331,17 @@ async function moreRecords(b) {
   renderRecords();
 }
 function profile() {
-  show("Your name on posts",'<p>Pick the name shown next to your prices and comments. Leave it blank to stay anonymous.</p><form id="profile-form">'+field("Name to show (saved on this device)","alias",{max:32,required:false,value:savedAlias(),placeholder:"Anonymous shopper"})+'<div class="form-actions"><button type="submit" class="primary">Save</button></div></form><h3>Your activity</h3>'+'<div class="detail-tools">'+button("mine","My prices","small-btn")+button("saved","Saved","small-btn")+button("feeds","Connect an app","small-btn")+'</div>');
+  show("You",'<h3>Your prices and saved items</h3><div class="detail-tools">'+button("mine","My prices","small-btn")+button("saved","Saved","small-btn")+'</div>'+
+    '<h3>Your name on posts</h3><p>Pick the name shown next to your comments. Leave it blank to stay anonymous. Prices you add from a price check are always anonymous.</p><form id="profile-form">'+field("Name to show (saved on this device)","alias",{max:32,required:false,value:savedAlias(),placeholder:"Anonymous shopper"})+'<div class="form-actions"><button type="submit" class="primary">Save</button></div></form>'+
+    '<h3>For organizers and regular reporters</h3><p>Connect an app or the browser helper to add prices as you shop.</p><div class="detail-tools">'+button("feeds","Connect an app","small-btn")+'</div>');
 }
 function field(label,name,opts={}){const {type="text",value="",placeholder="",max=100,required=true,extra=""}=opts;return '<label class="field">'+h(label)+'<input type="'+type+'" name="'+name+'" '+(required?"required ":"")+'maxlength="'+max+'" value="'+h(value)+'" placeholder="'+h(placeholder)+'" '+extra+'></label>'}
 function select(label,name,arr,selected){return '<label class="field">'+h(label)+'<select name="'+name+'">'+arr.map(c=>'<option '+(c===selected?"selected":"")+'>'+h(c)+'</option>').join("")+'</select></label>'}
-function quoteFields(n,label,amount=""){return '<fieldset><legend>'+h(label)+'</legend><div class="field-set"><div class="form-row">'+field("Price you saw","amount"+n,{type:"number",value:amount,placeholder:"0.00",extra:'min="0" max="999999999.99" step="0.01"'})+field("Day you saw it","seen"+n,{type:"date",value:localToday(),extra:'max="'+localToday()+'"'})+'</div>'+field("Time you saw it (optional)","time"+n,{type:"time",required:false})+field("Anything that changed the price? (optional)","context"+n,{max:180,required:false,placeholder:"e.g. used a coupon, member price, includes delivery"})+evidenceFields(String(n))+'</div></fieldset>'}
+// The price and the day are all a form needs. Everything else is optional and folds under "Add details".
+function quoteMain(n,amount=""){return '<div class="form-row">'+field("Price you saw","amount"+n,{type:"number",value:amount,placeholder:"0.00",extra:'min="0" max="999999999.99" step="0.01" inputmode="decimal"'})+field("Day you saw it","seen"+n,{type:"date",value:localToday(),extra:'max="'+localToday()+'"'})+'</div>'}
+function quoteMore(n,flat=true){return field("Time you saw it","time"+n,{type:"time",required:false})+field("Anything that changed the price?","context"+n,{max:180,required:false,placeholder:"e.g. used a coupon, member price, includes delivery"})+evidenceFields(String(n),{flat})}
+function quoteFields(n,label,amount=""){return '<fieldset><legend>'+h(label)+'</legend><div class="field-set">'+quoteMain(n,amount)+quoteMore(n,false)+'</div></fieldset>'}
+const addDetails=content=>'<details class="add-details"><summary>Add details <span class="form-note">(optional: they make your price more useful)</span></summary><div class="field-set">'+content+'</div></details>';
 function requireAccess(){
  if(!state.ready){toast("The feed is connecting. Try again in a moment.");return false}
  if(state.signed)return true;
@@ -315,10 +352,17 @@ function share(t=null,append=false,prefill={}){
  if(append && t?.offer_spec)return feedPanel.compose({...JSON.parse(t.offer_spec),campaign:t.campaign||""},"publish",true);
  if(!requireAccess())return;
  formKey=crypto.randomUUID();
- const base=append?'<div class="note-box"><strong>'+h(t.title)+'</strong><div class="form-note">'+h(t.merchant)+' · '+h(t.variant)+' · '+h(t.currency)+'</div></div>':'<div class="form-row">'+field("Store or company","merchant",{max:60,value:t?.merchant||"",placeholder:"e.g. Walmart"})+select("Kind of purchase","category",categories,t?.category||"Retail")+'</div>'+field("What did you buy?","title",{value:t?.title||"",placeholder:"e.g. Sony WH-1000XM5 headphones"})+field("Details that make it the same thing","variant",{max:180,value:t?.variant||"",placeholder:"Size, color and seller, or flight number, date and fare type"})+select("Currency","currency",currencies,t?.currency||"USD")+field("Price check code (optional)","campaign",{required:false,max:40,value:currentTest(),placeholder:"Only if you joined an organized price check",extra:'pattern="[A-Za-z0-9][A-Za-z0-9\\-]{1,39}" autocomplete="off"'});
- show(append?"Add a price":"Start a new comparison",'<p class="side-sub">Add only what someone else needs to find the same thing. Leave out names, addresses and order numbers.</p>'+(!append?button("feeds","Choose the store or app from a list","small-btn"):"")+'<form id="quote-form" '+(append?'data-thread="'+h(t.id)+'"':"")+'>'+base+quoteFields(1,"Your price",prefill.amount||"")+'<div id="second-quote">'+button("second-quote",icon("plus",14)+" Add a second price (optional)","text-btn")+'</div>'+field("Name to show (optional)","alias",{required:false,max:32,value:savedAlias(),placeholder:"Anonymous shopper"})+'<span class="form-note">Your price will be shown to everyone. Your name is shown only if you type one.</span><div class="error-text" role="alert"></div><div class="form-actions">'+button("close","Cancel","small-btn")+'<button class="primary" type="submit">Add price '+icon("arrow-right",15)+'</button></div></form>',"share");
+ // Three things up front: the store, what was bought and the price (the day is filled in). The rest is optional.
+ const base=append?'<div class="note-box"><strong>'+h(t.title)+'</strong><div class="form-note">'+h(t.merchant)+(t.variant?' · '+h(t.variant):'')+' · '+h(t.currency)+'</div></div>':'<div class="form-row">'+field("Store or company","merchant",{max:60,value:t?.merchant||"",placeholder:"e.g. Walmart"})+field("What did you buy? Include the size","title",{value:t?.title||"",placeholder:"e.g. Tide Pods, 42 count"})+'</div>';
+ const more=(append?"":'<div class="form-row">'+select("Kind of purchase","category",categories,t?.category||"Retail")+select("Currency","currency",currencies,t?.currency||"USD")+'</div>'+field("Anything else that makes it the same thing?","variant",{max:180,required:false,value:t?.variant||"",placeholder:"Color or seller, or flight number, date and fare type"}))+
+   quoteMore(1)+
+   (append?"":field("Price check code","campaign",{required:false,max:40,value:currentTest(),placeholder:"Only if you joined an organized price check",extra:'pattern="[A-Za-z0-9][A-Za-z0-9\\-]{1,39}" autocomplete="off"'}))+
+   field("Name to show","alias",{required:false,max:32,value:savedAlias(),placeholder:"Anonymous shopper"})+
+   '<div id="second-quote">'+button("second-quote",icon("plus",14)+" Add a second price","text-btn")+'</div>';
+ show(append?"Add a price":"Start a new comparison",'<p class="side-sub">'+(append?"":"The store, what you bought and the price are enough. ")+'Leave out names, addresses and order numbers.</p><form id="quote-form" '+(append?'data-thread="'+h(t.id)+'"':"")+'>'+base+quoteMain(1,prefill.amount||"")+addDetails(more)+'<span class="form-note">Your price will be shown to everyone. Your name is shown only if you type one.</span><div class="error-text" role="alert"></div><div class="form-actions">'+button("close","Cancel","small-btn")+'<button class="primary" type="submit">Add price '+icon("arrow-right",15)+'</button></div></form>'+(!append?'<p class="form-note list-way">Shopped at a big chain or app? '+button("feeds","Pick it from the list of stores","text-btn")+' to compare with people nearby.</p>':""),"share");
 }
 const information={
+ about:["Who we are",'<p><strong>We’re folks who are fed up with mega corporations using our data against us, to charge us whatever they think they can get away with.</strong> So we built a place for shoppers to compare notes.</p><p>PriceWitness is a small, independent project. It answers one everyday question: was I charged about what other people were, for the same thing? It sticks to what shoppers saw and doesn’t guess why any one company set a price.</p><h3>How it’s paid for</h3><p>PriceWitness has no ads, affiliate links, coupon commissions or paid placement. It takes no money from the companies whose prices it shows, and it doesn’t ask for your store passwords.</p><h3>Open for anyone to check</h3><p>The code is open source, so anyone can see exactly how it works: <a href="https://github.com/ryan77718/pricewitness" target="_blank" rel="noopener">PriceWitness on GitHub</a>. The <a href="/methods">methods page</a> explains how prices are matched, what each answer means and what the data can’t show.</p><h3>Contact</h3><p>Questions, press and partners: <a href="mailto:price_witness@outlook.com">price_witness@outlook.com</a>. To report a security or privacy problem privately, see <a href="https://github.com/ryan77718/pricewitness/security/policy" target="_blank" rel="noopener">how to report it</a>.</p>'],
  how:["How PriceWitness works",'<ol class="privacy-list"><li><strong>Find it.</strong> Paste a link or type the store and item. Pick the one that matches what you saw.</li><li><strong>Check your price.</strong> Type the price you saw. PriceWitness shows whether other people saw about the same, more or less. Your price stays on your device.</li><li><strong>Double-check and help.</strong> Check again signed out, or ask a friend to check. If you want, add your price so the next person gets a better answer.</li></ol><p>Prices change for many reasons: sales, coupons, fees, stock and timing. A difference shows what people saw. It can’t prove why.</p><p>Items marked “Example” use made-up prices to show how it works.</p><p><a href="/methods">Read the full methods</a>: how prices are matched, how answers are worked out, what each field means and what the data can’t show.</p>'],
  privacy:["Privacy",'<p><strong>Checking a price is private.</strong> The price you type to check stays on your device. It is sent only if you tap “Add my price.”</p><h3>What other people see</h3><p>Prices you add, the day and hour you saw them, the item details, comments, and the name you choose. With no name, you show as Anonymous shopper. If you connect an app, it shares the ZIP codes, store, item, price and time you set up. The browser helper sends only a price you pick. Your store passwords stay with the store.</p><h3>What stays private</h3><p>Other people see the hour you saw a price, not the minute. Your setup answers (signed in, member, phone or computer, app or website, where you were) and your state are never shown one price at a time. They appear only as totals once at least three people add prices for the same item. Screenshots and page captures never leave your device: only a digital fingerprint is sent. The app does not record your internet (IP) address with your prices. The state you pick when adding a price is remembered only on your device.</p><h3>What the app stores</h3><p>A sign-in code connects your prices, helpful votes and saved items. The app does not store your sign-in email or full name. A name to show can be saved on this device.</p><p>You can remove your own prices and comments. Disconnecting an app stops new prices; prices already added stay until you remove them. A removed price’s fingerprint stays in the public daily list; the fingerprint alone reveals nothing about you or the price. This site has no ads, tracking pixels or outside analytics. <a href="/methods#privacy">More in the methods</a>.</p>'],
  guidelines:["Rules for adding prices",'<ul class="privacy-list"><li>Add prices you really saw. Include the day, store, fees, any member price and the exact item or trip.</li><li>Compare like with like. Start a new comparison for a different size, seller, currency or fare type.</li><li>Say what you saw, not why. Don’t claim a price was based on who you are unless you can show it.</li><li>Protect privacy. Leave out names, home addresses, account numbers and order numbers.</li><li>Keep comments about the item and the price, and be kind.</li></ul>']
@@ -371,7 +415,16 @@ document.addEventListener("click",async e=>{
         $("#door-input").focus({preventScroll:true});
         return;
       }
-      case "how":case "privacy":case "guidelines":return show(...information[action]);
+      case "about":case "how":case "privacy":case "guidelines":return show(...information[action]);
+      case "report-comment":{
+        if(!requireAccess())return;
+        const tid=activeItem.id;
+        return show("Report this comment?",'<p>Report it if it’s spam, rude, off topic, or shares someone’s private details. A comment reported by 3 different people is hidden from everyone but the person who wrote it.</p><div class="form-actions">'+button("detail","Keep it","small-btn",attr(tid))+button("confirm-report","Report","primary",attr(id)+' data-thread="'+h(tid)+'"')+'</div>');
+      }
+      case "confirm-report":{
+        b.disabled=true;await request(null,{action:"report-comment",id});
+        await openDetail(b.dataset.thread,"comments");toast("Thanks. The comment was reported.");return;
+      }
       case "profile":return profile();
       case "feeds":return feedPanel.open();
       case "connect-offer":return feedPanel.compose(JSON.parse(t.offer_spec),"connect",true);
@@ -397,7 +450,7 @@ document.addEventListener("click",async e=>{
       case "share":case "start-real":case "add-quote":return share(t,action==="add-quote");
       case "save":case "like":return await reactTo(b,t,action);
       case "second-quote":$("#second-quote").innerHTML=quoteFields(2,"Second price")+button("remove-second","Remove second price","text-btn");return;
-      case "remove-second":$("#second-quote").innerHTML=button("second-quote",icon("plus",14)+" Add a second price (optional)","text-btn");return;
+      case "remove-second":$("#second-quote").innerHTML=button("second-quote",icon("plus",14)+" Add a second price","text-btn");return;
       case "copy-link":{
         const url=compareUrl(id).href;
         try{await navigator.clipboard.writeText(url);b.textContent="Link copied"}catch{show("Comparison link",'<label class="field">Copy this address<input readonly value="'+h(url)+'"></label>');dialog.querySelector("input").select()}

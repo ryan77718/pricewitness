@@ -7,12 +7,13 @@ const money = (label, name, hint) => '<label class="field">' + escape(label) +
   '<input type="number" name="' + name + '" min="0" max="999999999.99" step="0.01" placeholder="0.00">' + (hint ? '<small>' + escape(hint) + '</small>' : '') + '</label>';
 
 // Optional evidence for one price. Suffix keeps two prices in the same form apart.
-export function evidenceFields(suffix = "") {
+// flat: the form already folds these under its own "Add details", so they aren't folded a second time.
+export function evidenceFields(suffix = "", {flat = false} = {}) {
   const notices = noticeOptions.filter(([value]) => value);
   return '<div class="evidence-block">' +
-    choice("Did the page say the price was set just for you, by an algorithm, or with your personal data?", "notice" + suffix, notices, "Didn't check") +
+    choice("Did the page say this price was set just for you?", "notice" + suffix, notices, "Didn't check") +
     '<label class="field">What did it say? Copy the words if you can<input name="noticeText' + suffix + '" maxlength="300" placeholder="e.g. This price was set by an algorithm using your personal data"></label>' +
-    '<details class="evidence-more"><summary>More details <span class="form-note">(they make your price more useful)</span></summary><div class="field-set">' +
+    (flat ? '<div class="field-set">' : '<details class="evidence-more"><summary>More details <span class="form-note">(they make your price more useful)</span></summary><div class="field-set">') +
     '<div class="form-row">' + money("Crossed-out “was” price", "listCents" + suffix, "The higher price shown next to a sale price") +
       money("Fees added at checkout", "feesCents" + suffix, "Delivery, service or booking fees") + '</div>' +
     '<div class="form-row">' + money("Checkout total before tax", "totalCents" + suffix) +
@@ -22,7 +23,7 @@ export function evidenceFields(suffix = "") {
     '<p class="form-note">Other people never see these answers one price at a time. They see totals once at least three people add prices for the same item.</p>' +
     '<label class="field">Screenshot of the price (stays on your device)<input type="file" name="proof' + suffix + '" accept="image/*">' +
       '<small>Your browser makes a code (a “fingerprint”) from the picture. Only the code is sent. Keep the picture: it can prove later what you saw.</small></label>' +
-    '</div></details></div>';
+    (flat ? '</div></div>' : '</div></details></div>');
 }
 
 async function fingerprintFile(file) {

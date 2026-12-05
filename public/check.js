@@ -4,7 +4,7 @@ import {price} from "./data.js";
 import {windowLabel} from "./markets.js";
 import {shopperStates} from "./evidence.js";
 import {icon} from "./icons.js";
-import {answerFor,answerWords,sureness,ordinaryReasons,recheckKinds,pairWords,readMoney,readWhat,searchPlan,thingFor,usualRange,whenPhrase,MIN_PEOPLE} from "./answer.js";
+import {answerFor,answerWords,sureness,ordinaryReasons,recheckKinds,pairWords,readMoney,readWhat,searchPlan,thingFor,usualRange,whenPhrase,farOffWords,MIN_PEOPLE} from "./answer.js";
 import {problemFor,moneyBack,onTheRecord,rightsFor,captions,cardLines} from "./speak.js";
 import {drawCard,cardBlob,shareCard} from "./share-card.js";
 import {readScreen,priceChoices,productCode,noticeWords} from "./read-text.js";
@@ -256,9 +256,12 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
   function othersSummary(stats, format) {
     if (stats.people >= MIN_PEOPLE && stats.n) {
       const range = usualRange(stats);
-      return `<p class="answer-summary">${range.most ? "Most people" : "People"} saw <strong>${h(range.low === range.high ? format(range.low) : format(range.low) + "–" + format(range.high))}</strong> (${stats.examples ? stats.n + " example prices" : stats.people.toLocaleString() + " people"}${whenPhrase(stats) ? ", " + h(whenPhrase(stats)) : ""}). Type your price above to compare.</p>`;
+      return `<p class="answer-summary">${range.most ? "Most people" : "People"} saw <strong>${h(range.low === range.high ? format(range.low) : format(range.low) + "–" + format(range.high))}</strong> (${stats.examples ? stats.n + " example prices" : stats.people.toLocaleString() + " people"}${whenPhrase(stats) ? ", " + h(whenPhrase(stats)) : ""}).${stats.farOff ? " " + h(farOffWords(stats.farOff)) + "." : ""} Type your price above to compare.</p>`;
     }
     const when = whenPhrase(stats);
+    // Prices far from the others are left out, so "only 2 other people" would undercount who checked.
+    if (stats.farOff) return `<p class="answer-summary">${(stats.people + stats.farOff).toLocaleString()} people checked this${when ? " " + h(when) : ""}, but their prices are too far apart to compare yet.
+      Type your price above anyway: you can add it to help the next person.</p>`;
     return `<p class="answer-summary">${stats.people ? "Only " + (stats.people === 1 ? "1 other person" : stats.people + " other people") + " checked this" + (when ? " " + h(when) : "") + "." : "No one else has checked this " + h(when || "yet") + "."}
       Type your price above anyway: you can add it to help the next person.</p>`;
   }
@@ -281,13 +284,14 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     out.innerHTML = `<section class="verdict verdict-${words.color}" tabindex="-1" aria-live="polite">
         <span class="verdict-chip">${icon(verdictIcons[words.key],14)}${h(words.label)}</span>
         <h3>${h(words.headline)}</h3><p>${h(words.detail)}</p>
-        ${stats.examples ? '<p class="verdict-note">These are example prices, not real reports.</p>' : ""}
+        ${stats.examples ? '<p class="verdict-note">These are example prices, not real reports.' + (words.key !== "more" && !gray ?
+          ' <button type="button" class="text-btn" data-check="example-more">See what you can do if you paid more</button>' : "") + "</p>" : ""}
       </section>
       ${sure ? `<section class="answer-part"><h3>How sure is this?</h3><p class="sure-line"><span class="sure-meter" data-level="${sure.level}" aria-hidden="true"><i></i><i></i><i></i></span><strong>${h(sure.label)}.</strong> ${h(sure.why)}</p></section>` : ""}
       ${gray ? "" : `<details class="answer-part reasons" ${words.color === "orange" ? "open" : ""}><summary>Could there be an ordinary reason?</summary>
         <p class="part-sub">Prices can differ for everyday reasons. Check that these were the same for you and for others:</p>
         <ul class="reason-list">${ordinaryReasons(stats.category).map(reason => "<li>" + h(reason) + "</li>").join("")}</ul></details>`}
-      ${checks}${stats.examples ? "" : rightsPart()}${words.key === "more" && !stats.examples ? whatNow() : ""}${addPanel()}
+      ${checks}${rightsPart()}${words.key === "more" ? whatNow() : ""}${addPanel()}
       <p class="answer-foot">This shows what people saw. It can't tell why prices differ. <a href="/methods#answer">How this answer is worked out</a></p>`;
     drawPreview();
   }
@@ -448,6 +452,7 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
   function whatNow() {
     const tab = (kind, label) => `<button type="button" class="${current.act === kind ? "primary" : "small-btn"}" data-check="act" data-kind="${kind}" ${pressed(current.act === kind)}>${label}</button>`;
     return `<section class="answer-part what-now"><h3>What can I do?</h3>
+      ${current.stats.examples ? '<p class="note-box">This is an example. It shows what you can do when you paid more than most people. Nothing here is counted or sent anywhere.</p>' : ""}
       ${speakUpLine(current.stats.speakup) ? '<p class="part-sub">' + h(speakUpLine(current.stats.speakup)) + "</p>" : ""}
       <div class="detail-tools">${tab("money","Get my money back")}${tab("record","Put it on the record")}${tab("speak","Speak up")}</div>
       <div id="act-panel">${current.act ? actPanel(current.act) : ""}</div></section>`;
@@ -455,6 +460,7 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
   const copyBox = (id, text, label, rows = 5) => `<textarea id="${id}" class="copy-text" rows="${rows}" aria-label="${h(label)}">${h(text)}</textarea>
     <button type="button" class="small-btn" data-check="copy" data-target="${id}">${icon("link",14)}${h(label)}</button>`;
   function didButton(kind, label) {
+    if (current.stats.examples) return "";
     if (current.did[kind]) return `<p class="did-note" role="status" tabindex="-1">${icon("check",14)} Thank you. ${current.signedIn ? "It's counted. Totals show once 3 people have done the same." : "Sign in next time to have it counted."}</p>`;
     return `<button type="button" class="small-btn" data-check="did" data-kind="${kind}">${h(label)}</button>`;
   }
@@ -478,11 +484,14 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     const list = captions(facts), caption = list[current.captionAt % list.length];
     return `<div class="act-box"><h4>Speak up</h4><p class="part-sub">Share the numbers, not guesses about why. The picture has no screenshot, order number or exact time in it.</p>
       <canvas id="card-preview" class="card-preview" aria-label="Preview of the picture you can share"></canvas>
-      <label class="field" for="speak-caption">Words to post with it</label>${copyBox("speak-caption", caption, "Copy words", 4)}
+      <label class="field" for="speak-caption">Words to post with it</label>${current.stats.examples
+        ? `<textarea id="speak-caption" class="copy-text" rows="4" readonly>${h(caption)}</textarea>`
+        : copyBox("speak-caption", caption, "Copy words", 4)}
       <button type="button" class="text-btn" data-check="caption-next">Try other words</button>
-      <div class="detail-tools share-tools"><button type="button" class="primary" data-check="share-card">Share the picture</button>
+      ${current.stats.examples ? '<p class="note-box">Sharing is turned off for examples, so made-up prices never end up online.</p>' :
+      `<div class="detail-tools share-tools"><button type="button" class="primary" data-check="share-card">Share the picture</button>
         <button type="button" class="small-btn" data-check="card-download" data-size="wide">Download (wide)</button>
-        <button type="button" class="small-btn" data-check="card-download" data-size="tall">Download (tall)</button></div>
+        <button type="button" class="small-btn" data-check="card-download" data-size="tall">Download (tall)</button></div>`}
       <p class="form-note">Tag the company's support account if you like. Please don't name or blame workers or drivers: they don't set prices.</p>
       <div class="act-did">${didButton("shared","I shared it")}</div>
       <p class="part-sub next-step">Then take one more step: <button type="button" class="text-btn" data-check="act" data-kind="record">put it on the record</button> or <button type="button" class="text-btn" data-check="act" data-kind="money">ask for your money back</button>.</p></div>`;
@@ -615,10 +624,20 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
       return answer(b.dataset.id,{cents:lastFind?.cents ?? null,source:out.dataset.source,seenAt:extras.seenAt,evidence:extras.evidence,
         readAmounts:extras.readAmounts || (extras.read?.cents != null ? [extras.read.cents] : [])});
     }
-    if (act === "new") return startNew({...(lastFind?.what || readWhat("")), cents:lastFind?.cents ?? null});
+    if (act === "new") {
+      const what = lastFind?.what || readWhat("");
+      return startNew({...what, cents:lastFind?.cents ?? null, source:lastFind?.extras?.source || (what.link ? "link" : "typed")});
+    }
     if (act === "pick-image") return pickImage(b.dataset.kind);
     if (!current) return;
     if (act === "details") return openDetail(current.stats.id);
+    if (act === "example-more" && current.stats.examples) {
+      // A made-up price a little above what most people saw, to show the "What can I do?" steps.
+      Object.assign(current, {cents:Math.ceil(usualRange(current.stats).high * 1.15 / 100) * 100, recheck:null, act:"money"});
+      renderCheck();
+      dialog.querySelector(".what-now")?.scrollIntoView({block:"start"});
+      return;
+    }
     if (act === "friend") return askFriend(b);
     if (act === "act") {current.act = current.act === b.dataset.kind && b.closest(".detail-tools") ? null : b.dataset.kind; renderAct(); dialog.querySelector("#act-panel")?.scrollIntoView({block:"nearest"}); return;}
     if (act === "copy") return copyText(b);

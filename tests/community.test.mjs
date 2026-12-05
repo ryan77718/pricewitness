@@ -33,7 +33,7 @@ test("like-for-like reports from two shoppers converge, retries do not duplicate
   const {threads} = await call("two");
   const item = threads.find(t => t.id === first.thread);
   assert.equal(item.quotes.length,2);
-  assert.deepEqual(spread(item),{low:8000,high:10000,gap:2000,percent:25});
+  assert.deepEqual(spread(item),{low:8000,high:10000,median:9000,gapLow:8000,gapHigh:10000,farOff:0,gap:2000,percent:25});
   assert.equal(item.quotes.filter(q=>q.own).length,1);
   assert.ok(!JSON.stringify(threads).includes('"owner"'));
 });
