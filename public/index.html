@@ -4,36 +4,52 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#faf9f5">
-  <meta name="description" content="Compare prices shoppers saw for the same offer. Explore the reports and check your own quote privately.">
-  <title>PriceWitness — Explore prices</title>
+  <meta name="description" content="Was I charged fairly? Check a price against what other people saw for the same thing. Your price stays on your device.">
+  <title>PriceWitness — Was I charged fairly?</title>
   <link rel="manifest" href="/app.webmanifest">
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/price-plot.css">
+  <link rel="stylesheet" href="/check.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-<a class="skip" href="#index">Skip to comparisons</a>
+<a class="skip" href="#door-input">Skip to Check a price</a>
 <header class="mast"><div class="wrap mast-inner">
   <a class="brand" href="/" aria-label="PriceWitness home"><img src="/favicon.svg" width="35" height="33" alt=""><span>PriceWitness</span></a>
-  <nav aria-label="Primary navigation">
-    <button data-act="find" class="nav active" aria-label="Find an offer"><i data-icon="search"></i>Find an offer</button>
-    <button data-act="saved" class="nav"><i data-icon="bookmark"></i>Watchlist</button>
-    <button data-act="feeds" class="nav feeds-nav" aria-label="App feeds"><i data-icon="link"></i><span>App feeds</span></button>
-    <button data-act="mine" class="nav mine-nav">My reports</button>
+  <nav aria-label="Main">
+    <button data-act="find" class="nav active" aria-label="Look up prices"><i data-icon="search"></i>Look up prices</button>
+    <button data-act="saved" class="nav"><i data-icon="bookmark"></i>Saved</button>
+    <button data-act="feeds" class="nav feeds-nav" aria-label="Connect an app"><i data-icon="link"></i><span>Connect an app</span></button>
+    <button data-act="mine" class="nav mine-nav">My prices</button>
   </nav>
-  <div class="head-actions"><button class="report-btn" data-act="share" aria-label="Report a price"><i data-icon="plus"></i><span>Report<span class="report-suffix"> a price</span></span></button><button class="profile" data-act="profile" aria-label="Contributor profile"><i data-icon="user"></i></button></div>
+  <div class="head-actions"><button class="report-btn" data-act="check" aria-label="Check a price"><i data-icon="check"></i><span>Check<span class="report-suffix"> a price</span></span></button><button class="profile" data-act="profile" aria-label="Your name on posts"><i data-icon="user"></i></button></div>
 </div></header>
 <main class="wrap shell">
-  <div id="page-intro" class="page-intro" hidden><h1 id="page-title">Explore prices</h1><p id="page-sub"></p></div>
-  <section id="featured" aria-label="Featured comparison" aria-busy="true"><p class="feature-loading" role="status">Loading the featured comparison…</p></section>
+  <section id="door" class="door" aria-labelledby="door-title">
+    <div class="door-copy">
+      <h1 id="door-title">Was I charged fairly?</h1>
+      <p>Check a price against what other people saw for the same thing. Your price stays on your device unless you choose to add it.</p>
+    </div>
+    <form id="door-form" class="door-form" role="search" aria-labelledby="door-label">
+      <label id="door-label" for="door-input">What did you buy?</label>
+      <div class="door-field">
+        <input id="door-input" name="what" maxlength="2000" autocomplete="off" placeholder="Paste a link, or type the store and item">
+        <button type="submit" class="primary">Check a price</button>
+      </div>
+      <p class="door-ways"><span>For example: “Uber to the airport” or a link to a product page.</span>
+        <button type="button" class="text-btn" data-act="phone-share">Share from your phone instead</button></p>
+    </form>
+  </section>
+  <div id="page-intro" class="page-intro" hidden><h1 id="page-title">Look up prices</h1><p id="page-sub"></p></div>
+  <section id="featured" aria-label="Example: same thing, different prices" aria-busy="true"><p class="feature-loading" role="status">Loading an example…</p></section>
   <section id="index" tabindex="-1" aria-labelledby="index-title">
-    <div class="index-heading"><div class="index-label"><h2 id="index-title">Explore comparisons</h2><span id="result-count" aria-live="polite"></span></div>
-    <form id="search-form" role="search"><i data-icon="search"></i><input type="search" name="query" id="search-term" aria-label="Search products, retailers or routes" placeholder="Search offers or retailers" maxlength="120"><kbd aria-hidden="true">/</kbd></form></div>
-    <div class="index-controls"><div id="filters" class="filters" aria-label="Filter by category"></div><label class="sort-label"><i data-icon="sort"></i><select id="sort" aria-label="Sort comparisons"><option value="newest">Newest first</option><option value="gap">Widest % spread</option><option value="reports">Most sightings</option><option value="discussed">Most discussed</option><option value="helpful">Most helpful</option></select><i data-icon="down"></i></label></div>
+    <div class="index-heading"><div class="index-label"><h2 id="index-title">Prices people saw</h2><span id="result-count" aria-live="polite"></span></div>
+    <form id="search-form" role="search"><i data-icon="search"></i><input type="search" name="query" id="search-term" aria-label="Search stores, items or routes" placeholder="Search stores or items" maxlength="120"><kbd aria-hidden="true">/</kbd></form></div>
+    <div class="index-controls"><div id="filters" class="filters" aria-label="Filter by kind of purchase"></div><label class="sort-label"><i data-icon="sort"></i><select id="sort" aria-label="Sort"><option value="newest">Newest first</option><option value="gap">Biggest gaps</option><option value="reports">Most prices</option><option value="discussed">Most comments</option><option value="helpful">Most helpful</option></select><i data-icon="down"></i></label></div>
     <div id="load-status" role="status"></div><div id="cards"></div><div id="more-posts"></div>
   </section>
 </main>
-<footer class="wrap site-foot"><span>PriceWitness</span><div><button data-act="how">How it works</button><button data-act="guidelines">Guidelines</button><button data-act="privacy">Privacy</button><a href="/methods">Methods &amp; data</a></div></footer>
+<footer class="wrap site-foot"><span>PriceWitness</span><div><button data-act="how">How it works</button><button data-act="guidelines">Rules</button><button data-act="privacy">Privacy</button><a href="/methods">Methods &amp; data</a></div></footer>
 <dialog id="dialog" aria-labelledby="dialog-title"></dialog><div id="toast" role="status"></div>
 </body></html>

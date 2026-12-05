@@ -60,7 +60,7 @@ async function write(db,owner,b){
       observed:observed||q.seen,tier:evidence.proofHash?1:0,received:now};
     record.hash=await recordFingerprint(record);
     batch.push(db.prepare("INSERT OR IGNORE INTO observations(id,thread,owner,alias,cents,context,seen,observed_at,"+evidenceColumnNames+") VALUES("+Array(22).fill("?").join()+")")
-      .bind(record.id,t,owner,alias,q.cents,field(q.context,180,"price context"),q.seen,observed,...evidenceColumns(record)));
+      .bind(record.id,t,owner,alias,q.cents,field(q.context,180,"price details",true),q.seen,observed,...evidenceColumns(record)));
     batch.push(logEvidence(db,record.id));
   }
   await db.batch(batch);return {thread:t};

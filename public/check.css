@@ -1,0 +1,107 @@
+/* Check a price: the home page box, finding the item, and the answer screen. */
+.door {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(20px,4vw,64px);align-items:end;
+  padding-block:clamp(26px,4vw,54px) clamp(24px,3.4vw,44px);border-bottom:1px solid #bec4b7}
+.door h1 {font:400 clamp(44px,5.4vw,78px)/.98 var(--serif);letter-spacing:-.05em}
+.door-copy p {margin-top:14px;max-width:46ch;color:var(--muted);font-size:16px;line-height:1.5}
+.door-form {display:grid;gap:9px;min-width:0}
+.door-form label {font:600 11px var(--mono);text-transform:uppercase;letter-spacing:1px;color:#4d574d}
+.door-field {display:flex;gap:0;border:1.5px solid var(--ink);border-radius:6px;background:white;overflow:hidden;min-height:58px}
+.door-field:focus-within {outline:2px solid var(--burnt);outline-offset:2px}
+.door-field input {flex:1;min-width:0;border:0;outline:0;padding:0 16px;font:400 17px var(--sans);background:transparent}
+.door-field .primary {border-radius:0;padding:0 22px;font-size:15px;white-space:nowrap}
+.door-ways {display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;font-size:13px;color:var(--muted)}
+.door-ways .text-btn {font-size:13px}
+#featured {margin-top:clamp(22px,3vw,40px)}
+
+/* Finding the item. */
+.find-form {display:grid;gap:7px}
+.find-form > .field {display:block}
+.find-row {display:flex;gap:8px}
+.find-row input {flex:1;min-width:0;border:1px solid #9da697;border-radius:4px;padding:11px 12px;font:400 15px var(--sans);background:white}
+.find-row .primary {font-size:13px;padding-inline:16px}
+.read-facts {display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:14px 0 4px;font-size:12px;color:var(--muted)}
+.read-facts b {font-weight:600;color:var(--ink);background:#f1f0e8;border:1px solid #dcdcd0;border-radius:3px;padding:3px 7px;overflow-wrap:anywhere}
+#find-results h3 {margin-top:20px}
+.match-list {list-style:none;padding:0;margin:10px 0 0;border-top:1px solid var(--line)}
+.match {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;width:100%;text-align:left;padding:12px 6px;border-bottom:1px solid var(--line)}
+.match:hover {background:#f3f4ee}
+.match > svg {grid-column:2;grid-row:1/4;color:var(--muted)}
+.match-name {font-weight:650;font-size:15px;overflow-wrap:anywhere}
+.match-meta {font-size:12px;color:#4e584e;overflow-wrap:anywhere}
+.match small {font-size:11px;color:var(--muted)}
+.match-none {margin-top:16px;padding:12px 14px;background:#f4f1e7;border-left:3px solid #d8a77a;font-size:13px;line-height:1.5}
+.match-none p {margin-bottom:9px}
+
+/* The answer. */
+.check-item {display:flex;justify-content:space-between;gap:14px;align-items:flex-start;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.check-item > div:first-child {display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.check-item strong {font-size:16px;line-height:1.3}
+.check-item span {font-size:12px;color:var(--muted)}
+.check-item .example-chip {justify-self:start;margin-top:3px}
+.check-item-links {display:grid;justify-items:end;gap:6px;flex:none}
+.check-form {display:grid;gap:6px;margin:16px 0 4px}
+.check-form label {font-weight:650;font-size:15px}
+.check-form small {display:flex;align-items:center;gap:5px;color:var(--muted);font-size:12px}
+.money-field {display:flex;align-items:center;max-width:330px;border:1px solid #9da697;border-radius:4px;overflow:hidden;background:white;height:48px}
+.money-field:focus-within {outline:2px solid var(--burnt);outline-offset:2px}
+.money-field > span {padding-left:12px;color:var(--muted);font-size:17px}
+.money-field input {flex:1;min-width:0;border:0;outline:0;padding:8px;font:500 19px var(--mono);background:transparent}
+.money-field .primary {height:100%;border-radius:0;padding:0 18px;font-size:14px}
+.answer-summary {margin-top:14px;font-size:14px;line-height:1.55;color:#3a433a}
+.verdict {margin-top:16px;padding:16px 18px 17px;border-left:5px solid;border-radius:0 5px 5px 0;outline:none}
+.verdict h3 {font:650 clamp(21px,2.4vw,26px)/1.18 var(--display);letter-spacing:-.4px;margin:8px 0 7px}
+.verdict p {font-size:15px;line-height:1.55}
+.verdict-chip {display:inline-flex;align-items:center;gap:6px;font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.8px;padding:4px 8px;border-radius:3px;background:white}
+.verdict-green {background:#e8f0e4;border-color:#3f7a46;color:#20402a}
+.verdict-green .verdict-chip {color:#2b5f33}
+.verdict-orange {background:#fbe9dc;border-color:var(--orange);color:#4a2111}
+.verdict-orange .verdict-chip {color:#93391a}
+.verdict-gray {background:#eef0e9;border-color:#848c80;color:#2c332c}
+.verdict-gray .verdict-chip {color:#4f584f}
+.verdict-note {margin-top:6px;font-size:13px!important;font-style:italic}
+.answer-part {margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.modal-body .answer-part h3 {margin:0 0 6px;font-size:16px}
+.answer-part .part-sub {font-size:13px;line-height:1.55;color:var(--muted);margin-bottom:10px}
+.sure-line {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:14px;line-height:1.5}
+.sure-meter {display:inline-flex;gap:3px;align-items:flex-end;height:16px}
+.sure-meter i {width:7px;border-radius:1.5px;background:#d7dbd0}
+.sure-meter i:nth-child(1) {height:7px}.sure-meter i:nth-child(2) {height:11px}.sure-meter i:nth-child(3) {height:16px}
+.sure-meter[data-level=weak] i:nth-child(1),.sure-meter[data-level=some] i:nth-child(-n+2),.sure-meter[data-level=strong] i {background:var(--ink)}
+.reasons summary {cursor:pointer;font-weight:650;font-size:16px}
+.reasons summary + .part-sub {margin-top:8px}
+.reason-list {margin:0;padding-left:20px;font-size:14px;line-height:1.65}
+.answer-part .detail-tools {gap:8px}
+.answer-part .small-btn[aria-pressed=true] {background:var(--ink);color:white;border-color:var(--ink)}
+.recheck-box {margin-top:12px;padding:13px 15px;border:1px solid var(--line);border-radius:4px;background:#f7f8f2}
+.recheck-box h4 {margin:0 0 4px;font-size:14px}
+.recheck-box ol {margin:8px 0 10px;padding-left:20px;font-size:13px;line-height:1.6}
+.recheck-box .money-field {height:42px;max-width:280px}
+.pair-words {margin:10px 0 8px;font-size:14px;line-height:1.55}
+#pair-result .form-note {display:block;margin-top:6px}
+.share-link {display:block;width:100%;margin-top:8px;border:1px solid #bbc3b8;border-radius:4px;padding:8px 10px;font:12px var(--mono);background:white}
+.taps {display:flex;flex-wrap:wrap;gap:10px 22px;margin-bottom:10px}
+.tap-group {display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.tap-group span {margin-right:3px}
+.tap-group button {min-width:46px;padding:7px 11px;border:1px solid #bfc6ba;border-radius:20px;font-size:12px;font-weight:650;background:white}
+.tap-group button[aria-pressed=true] {background:var(--ink);border-color:var(--ink);color:white}
+.add-facts {font-size:13px;line-height:1.55;color:#3a433a;margin-bottom:12px}
+.add-more {margin:-2px 0 14px;display:grid;gap:12px}
+.add-btn {font-size:14px;padding:12px 18px}
+.add-part.is-added h3 {display:flex;align-items:center;gap:7px;color:#2b5f33}
+.answer-foot {margin-top:20px;font-size:12px;color:var(--muted)}
+@media (max-width:900px) {
+  .door {grid-template-columns:1fr;gap:20px;align-items:start}
+  .door-copy p {max-width:60ch}
+}
+@media (max-width:560px) {
+  .door {gap:18px;padding-top:22px}
+  .door h1 {font-size:clamp(40px,11.5vw,52px)}
+  .door-copy p {font-size:15px;margin-top:10px}
+  .door-field {flex-direction:column;min-height:0}
+  .door-field input {padding:15px 14px;font-size:16px}
+  .door-field .primary {padding:14px;font-size:15px}
+  .check-item {flex-direction:column;gap:8px}
+  .check-item-links {justify-items:start;display:flex;gap:16px}
+  .money-field {max-width:none}
+  .find-row {flex-direction:column}
+}

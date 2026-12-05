@@ -1,4 +1,4 @@
-import {noticeOptions,setupQuestions,shopperStates,evidenceTierLabels,optionLabel} from "./evidence.js";
+import {noticeOptions,noticeBadges,setupQuestions,shopperStates,evidenceTierLabels,optionLabel} from "./evidence.js";
 
 const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const choice = (label, name, options, empty) => '<label class="field">' + escape(label) + '<select name="' + name + '">' +
@@ -10,18 +10,18 @@ const money = (label, name, hint) => '<label class="field">' + escape(label) +
 export function evidenceFields(suffix = "") {
   const notices = noticeOptions.filter(([value]) => value);
   return '<div class="evidence-block">' +
-    choice("Did the page say this price was personalized or set by an algorithm?", "notice" + suffix, notices, "Didn't check") +
-    '<label class="field">Exact notice wording, if there was one<input name="noticeText' + suffix + '" maxlength="300" placeholder="e.g. This price was set by an algorithm using your personal data"></label>' +
-    '<details class="evidence-more"><summary>Price breakdown and your setup <span class="form-note">(recommended)</span></summary><div class="field-set">' +
+    choice("Did the page say the price was set just for you, by an algorithm, or with your personal data?", "notice" + suffix, notices, "Didn't check") +
+    '<label class="field">What did it say? Copy the words if you can<input name="noticeText' + suffix + '" maxlength="300" placeholder="e.g. This price was set by an algorithm using your personal data"></label>' +
+    '<details class="evidence-more"><summary>More details <span class="form-note">(they make your price more useful)</span></summary><div class="field-set">' +
     '<div class="form-row">' + money("Crossed-out “was” price", "listCents" + suffix, "The higher price shown next to a sale price") +
       money("Fees added at checkout", "feesCents" + suffix, "Delivery, service or booking fees") + '</div>' +
     '<div class="form-row">' + money("Checkout total before tax", "totalCents" + suffix) +
-      '<label class="field">Position in search results<input type="number" name="rank' + suffix + '" min="1" max="1000" step="1" placeholder="e.g. 3"></label></div>' +
+      '<label class="field">Where it showed in search results (1 = first)<input type="number" name="rank' + suffix + '" min="1" max="1000" step="1" placeholder="e.g. 3"></label></div>' +
     '<div class="setup-grid">' + setupQuestions.map(q => choice(q.label, q.name + suffix, q.options, "Not sure")).join("") +
       choice("State you were in", "shopperState" + suffix, shopperStates.map(s => [s, s]), "Prefer not to say") + '</div>' +
-    '<p class="form-note">Other shoppers never see your setup or state one report at a time. They see totals once at least three people have reported the same offer.</p>' +
+    '<p class="form-note">Other people never see these answers one price at a time. They see totals once at least three people add prices for the same item.</p>' +
     '<label class="field">Screenshot of the price (stays on your device)<input type="file" name="proof' + suffix + '" accept="image/*">' +
-      '<small>Your browser makes a digital fingerprint of the image. Only the fingerprint is sent. Keep the original file: it can later prove what you saw.</small></label>' +
+      '<small>Your browser makes a code (a “fingerprint”) from the picture. Only the code is sent. Keep the picture: it can prove later what you saw.</small></label>' +
     '</div></details></div>';
 }
 
@@ -51,7 +51,7 @@ export function evidenceBadges(x, formatPrice) {
   if (x.fees_cents != null) parts.push("Fees " + formatPrice(x.fees_cents));
   if (x.total_cents != null) parts.push("Total " + formatPrice(x.total_cents));
   if (x.search_rank != null) parts.push("#" + x.search_rank + " in results");
-  if (x.notice) parts.push(x.notice === "none" ? "No personalization notice" : optionLabel(noticeOptions, x.notice));
+  if (x.notice) parts.push(noticeBadges[x.notice] || "");
   if (x.conditions) parts.push(...setupQuestions.filter(q => x.conditions[q.name]).map(q => optionLabel(q.options, x.conditions[q.name])));
   if (x.shopper_state) parts.push(x.shopper_state);
   const facts = parts.length ? '<span class="evidence-facts">' + parts.map(escape).join(" · ") + '</span>' : "";
@@ -69,15 +69,15 @@ export function evidenceSummary(summary) {
   if (n.checked) {
     const where = [[n.near, "next to the price"], [n.link, "behind a link or in fine print"], [n.elsewhere, "elsewhere on the page"]]
       .filter(([count]) => count).map(([count, text]) => count + " " + text).join(", ");
-    lines.push("<strong>Personalization notice:</strong> " + n.checked + " sighting" + (n.checked === 1 ? "" : "s") + " checked. " +
-      (n.shown ? n.shown + " reported a notice (" + escape(where) + ")." : "None reported a notice."));
+    lines.push("<strong>Did the page say the price was personalized?</strong> People looked on " + n.checked + " price" + (n.checked === 1 ? "" : "s") + ". " +
+      (n.shown ? n.shown + " saw a notice (" + escape(where) + ")." : "None saw a notice."));
   }
   if (summary.setups) {
     const rows = setupQuestions.filter(q => summary.setups[q.name]).map(q =>
       escape(q.label.replace(/\?$/, "")) + ": " + q.options.filter(([value]) => summary.setups[q.name][value]).map(([value, text]) => summary.setups[q.name][value] + " " + escape(text.toLowerCase())).join(", "));
-    if (rows.length) lines.push("<strong>Shopper setups:</strong> " + rows.join(" · "));
+    if (rows.length) lines.push("<strong>How people checked:</strong> " + rows.join(" · "));
   } else if (summary.setupsHidden) {
-    lines.push("Shopper setup totals appear once " + summary.minShoppers + " different shoppers report this offer.");
+    lines.push("Totals for how people checked appear once " + summary.minShoppers + " different people add prices.");
   }
   if (summary.spreadMinutes != null) lines.push("<strong>Timing:</strong> all prices in this price check were seen within " + summary.spreadMinutes + " minute" + (summary.spreadMinutes === 1 ? "" : "s") + ".");
   return lines.length ? '<div class="note-box evidence-summary">' + lines.map(line => "<p>" + line + "</p>").join("") + '</div>' : "";

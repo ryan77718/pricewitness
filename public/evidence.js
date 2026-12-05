@@ -2,22 +2,25 @@
 // Each answer is optional. An empty value means the shopper did not check or did not say.
 export const noticeOptions = [
   ["", "Didn't check"],
-  ["none", "Looked: no notice"],
-  ["near-price", "Notice next to the price"],
-  ["behind-link", "Notice behind a link or in fine print"],
-  ["elsewhere", "Notice somewhere else on the page"]
+  ["none", "I looked: it didn't say"],
+  ["near-price", "Yes, next to the price"],
+  ["behind-link", "Yes, in fine print or behind a link"],
+  ["elsewhere", "Yes, somewhere else on the page"]
 ];
 export const noticeShown = ["near-price", "behind-link", "elsewhere"];
 export const setupQuestions = [
   {name:"signedIn", label:"Signed in?", options:[["yes","Signed in"],["no","Signed out or guest"]]},
-  {name:"member", label:"Member or loyalty account?", options:[["yes","Member"],["no","Not a member"]]},
-  {name:"device", label:"Device", options:[["phone","Phone"],["tablet","Tablet"],["computer","Computer"]]},
+  {name:"member", label:"Member or rewards account?", options:[["yes","Member"],["no","Not a member"]]},
+  {name:"device", label:"Phone or computer?", options:[["phone","Phone"],["tablet","Tablet"],["computer","Computer"]]},
   {name:"surface", label:"App or website?", options:[["app","Company app"],["website","Website"]]},
   {name:"place", label:"Where were you?", options:[["home","At home"],["store","In or near the store"],["elsewhere","Somewhere else"]]},
-  {name:"viewedBefore", label:"Seen this item before?", options:[["yes","Viewed or carted before"],["no","First look"]]}
+  {name:"viewedBefore", label:"Looked at it before?", options:[["yes","Looked at it before"],["no","First look"]]}
 ];
 export const shopperStates = ["AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","PR","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY"];
-export const evidenceTierLabels = ["Typed report", "Screenshot fingerprint", "Page capture"];
+export const evidenceTierLabels = ["Typed in", "Screenshot kept", "Page capture"];
+// How a notice shows up next to one price in the public list.
+export const noticeBadges = {none:"Page didn't say it was personalized", "near-price":"Personalized-price notice next to the price",
+  "behind-link":"Personalized-price notice in fine print", elsewhere:"Personalized-price notice elsewhere on the page"};
 
 // A price check code groups reports from one organized test, e.g. "clt-grocery-1".
 // Returns "" for no code and null for a code that is not allowed.

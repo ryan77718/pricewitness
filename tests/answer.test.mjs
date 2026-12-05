@@ -1,0 +1,158 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import worker from "../dist/server/index.js";
+import {localDatabase} from "../scripts/local-database.mjs";
+import {answerFor,answerWords,sureness,usualRange,whenPhrase,readLink,readWhat,searchPlan,pairWords,readMoney,ordinaryReasons} from "../public/answer.js";
+
+const usd = cents => "$" + (cents / 100).toFixed(cents % 100 ? 2 : 0);
+const stats = extra => ({category:"Rides", n:5, people:5, low:2800, p10:2800, median:2950, p90:3100, high:3100, proof:0,
+  timed:true, spanHours:0, spanDays:1, earliest:new Date(Date.now() - 90 * 60000).toISOString(), scope:{kind:"window", minutes:120}, ...extra});
+
+test("the answer is gray below 3 other people, and green or orange against the usual range", () => {
+  assert.equal(answerFor(stats({people:2}), 5000).color, "gray");
+  assert.equal(answerFor(stats({people:0, n:0}), 5000).color, "gray");
+  assert.deepEqual(answerFor(stats(), 2950), {color:"green", key:"same", range:{low:2800, high:3100, most:false}});
+  assert.equal(answerFor(stats(), 2500).key, "less");
+  // Up to 2% above the top still counts as about the same.
+  assert.equal(answerFor(stats(), 3162).key, "same");
+  const more = answerFor(stats(), 3600);
+  assert.equal(more.color, "orange");
+  assert.deepEqual(more.more, [500, 800]);
+  // With 10 or more people, the usual range is the middle 80%.
+  assert.deepEqual(usualRange(stats({n:40, people:30, p10:2850, p90:3050})), {low:2850, high:3050, most:true});
+});
+
+test("the answer says what people saw, in plain words, and never why", () => {
+  const orange = answerWords(stats({people:14, n:14, p10:2800, p90:3100}), 3600, usd);
+  assert.equal(orange.headline, "Others saw lower prices for the same ride.");
+  assert.equal(orange.detail, "You: $36. Most others: $28–$31 (14 people, in the last 2 hours). That's $5–$8 more.");
+  const gray = answerWords(stats({people:1, n:1, low:2800, high:2800}), 3600, usd);
+  assert.match(gray.detail, /^Only 1 other person checked this in the last 2 hours\. They saw \$28\./);
+  assert.match(answerWords(stats({people:0, n:0, scope:{kind:"recent", days:30}}), 3600, usd).detail, /^No one else has checked this in the last 30 days\./);
+  for (const words of [orange, gray, answerWords(stats(), 2900, usd)])
+    assert.doesNotMatch(words.headline + words.detail, /because|scam|target|personal data|algorithm/i);
+  assert.equal(whenPhrase(stats({timed:false, earliest:"2026-01-01"}), Date.parse("2026-01-06T12:00:00")), "in the last 6 days");
+  assert.equal(whenPhrase(stats({scope:{kind:"check", code:"clt-1"}})), "in price check clt-1");
+  assert.ok(ordinaryReasons("Rides").length >= 3 && ordinaryReasons("Unknown").length >= 3);
+});
+
+test("how sure: people, timing and proof add up to strong, some or weak", () => {
+  assert.equal(sureness(stats({people:2})), null);
+  assert.equal(sureness(stats({people:12, n:12, spanHours:1})).level, "strong");
+  assert.equal(sureness(stats({people:3, n:3, spanHours:0})).level, "some");
+  const weak = sureness(stats({people:3, n:3, spanHours:null, timed:false, spanDays:9}));
+  assert.equal(weak.level, "weak");
+  assert.equal(weak.why, "3 people, spread over 9 days, none with a screenshot.");
+  assert.equal(sureness(stats({people:6, n:6, spanHours:40, proof:2})).level, "some");
+  assert.equal(sureness(stats({people:4, n:4, spanHours:5})).why, "4 people, all within 6 hours, none with a screenshot.");
+});
+
+test("links, shared text and typed words become a store, an item number, item words and a price", () => {
+  assert.deepEqual(readLink("https://www.amazon.com/Sony-WH-1000XM5-Canceling-Headphones/dp/B09XS7JWHH/ref=sr_1_1?keywords=x"),
+    {provider:"Amazon", site:"Amazon", code:"B09XS7JWHH", name:"Sony WH 1000XM5 Canceling Headphones"});
+  assert.equal(readLink("https://www.walmart.com/ip/Apple-AirPods-Pro-2nd-Generation/1752657021").code, "1752657021");
+  assert.equal(readLink("https://www.target.com/p/apple-airpods-pro-2nd-generation/-/A-85978612").code, "85978612");
+  assert.equal(readLink("https://www.bestbuy.com/site/apple-airpods-pro-2/6447382.p?skuId=6447382").code, "6447382");
+  assert.deepEqual(readLink("https://shop.example.org/item?sku=AB-1234"), {provider:"", site:"shop.example.org", code:"AB-1234", name:""});
+  assert.equal(readLink("not a link"), null);
+  const shared = readWhat("My Uber trip $36.50 https://www.uber.com/ride");
+  assert.equal(shared.provider, "Uber");
+  assert.equal(shared.cents, 3650);
+  const typed = readWhat("Harris Teeter eggs $4.99");
+  assert.deepEqual([typed.provider, typed.cents, typed.words], ["Harris Teeter", 499, "Harris Teeter eggs"]);
+  assert.deepEqual(searchPlan(typed), ["Harris Teeter eggs", "Harris Teeter", "eggs"]);
+  assert.deepEqual(searchPlan(readWhat("uber to the airport")), ["uber to the airport", "uber airport", "Uber", "airport"]);
+  assert.deepEqual(searchPlan(readWhat("https://www.amazon.com/Sony-WH-1000XM5-Headphones/dp/B09XS7JWHH")),
+    ["B09XS7JWHH", "Sony WH 1000XM5 Headphones", "Amazon"]);
+  assert.equal(readMoney("$1,234.5"), 123450);
+  assert.equal(readMoney("36"), 3600);
+  assert.equal(readMoney("3x"), null);
+  assert.equal(pairWords("signed-out", 3600, 3100, usd), "Signed in: $36. Signed out: $31. Signed out was $5 lower.");
+});
+
+test("a price typed or shared is never left in the search words", () => {
+  for (const [text, cents] of [["Uber to the airport 36.50", 3650], ["Total: 36.50 USD Uber", 3650], ["Lyft ride 36 dollars", 3600],
+    ["Uber $36", 3600], ["USD 1,234.50 laptop", 123450], ["Uber €36", null], ["£20 lunch", null]]) {
+    const what = readWhat(text);
+    assert.equal(what.cents, cents, text);
+    for (const q of searchPlan(what)) assert.doesNotMatch(q, /\d/, text + " searched " + q);
+  }
+  // Sizes and model numbers without money words stay searchable.
+  assert.equal(readWhat("ground beef 2 pounds").words, "ground beef 2 pounds");
+  assert.equal(readWhat("iPhone 15 128GB").words, "iPhone 15 128GB");
+  // Shared text is read for the store, link and price only: no order numbers, names or addresses are searched.
+  const shared = readWhat("Order #123-4567 for Pat Doe, 12 Elm St. Uber total $36.50", {shared:true});
+  assert.deepEqual([shared.provider, shared.cents, shared.words], ["Uber", 3650, ""]);
+  assert.deepEqual(searchPlan(shared), ["Uber"]);
+  assert.deepEqual(searchPlan(readWhat("Pat's order 555-1212", {shared:true})), []);
+});
+
+function fixture(t) {
+  const DB = localDatabase(":memory:");
+  t.after(() => DB.close());
+  return async function call(path, owner, body, params = {}) {
+    const headers = {"content-type":"application/json", origin:"https://pricewitness.test"};
+    if (owner) headers["oai-authenticated-user-id"] = owner;
+    const req = new Request("https://pricewitness.test" + path + "?" + new URLSearchParams(params), {headers, method:body ? "POST" : "GET", body:body ? JSON.stringify(body) : undefined});
+    const response = await worker.fetch(req, {DB});
+    return {status:response.status, ...await response.json()};
+  };
+}
+const today = () => new Date().toISOString().slice(0, 10);
+
+test("the answer read returns only other people's prices, never the viewer's own", async t => {
+  const call = fixture(t);
+  const add = (owner, key, cents, seen = today(), context = "", alias = "") => call("/api/community", owner, {action:"quote", key, title:"Dozen eggs", merchant:"Test Grocer",
+    category:"Groceries", variant:"Large, grade A, 12 count", currency:"USD", alias, quotes:[{cents, context, seen}]});
+  // One-tap reports may leave the details blank.
+  const {thread, status} = await add("me", "mine", 9900);
+  assert.equal(status, 200);
+  for (const [i, cents] of [399, 449, 429].entries()) await add("other-" + i, "k" + i, cents);
+  await add("old", "old", 100, new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10));
+  const mine = (await call("/api/community", "me", null, {mode:"answer", id:thread})).answer;
+  assert.deepEqual([mine.n, mine.people, mine.low, mine.high], [3, 3, 399, 449]);
+  assert.equal(mine.scope.kind, "recent");
+  assert.equal(mine.timed, false);
+  assert.equal(mine.spanDays, 1);
+  assert.ok(!JSON.stringify(mine).includes("other-0"));
+  const visitor = (await call("/api/community", "", null, {mode:"answer", id:thread})).answer;
+  assert.equal(visitor.n, 4);
+  assert.equal(visitor.high, 9900);
+  assert.equal((await call("/api/community", "", null, {mode:"answer", id:"missing"})).status, 404);
+  const example = (await call("/api/community", "", null, {mode:"answer", id:"example-ride"})).answer;
+  assert.ok(example.examples);
+  assert.equal(example.scope.kind, "example");
+  // Separate adds with fresh keys are all kept, so a second double-check pair is never dropped.
+  await add("me", "pair-1", 500);
+  await add("me", "pair-2", 600);
+  const item = (await call("/api/community", "me", null, {mode:"item", id:thread})).item;
+  assert.equal(item.quotes.filter(q => q.own).length, 3);
+  assert.ok(item.quotes.filter(q => q.own).every(q => q.alias === "Anonymous shopper"));
+  // One person adding many prices still counts once, with their newest price.
+  for (let i = 0; i < 12; i++) await add("repeater", "r" + i, 20000 + i);
+  const after = (await call("/api/community", "me", null, {mode:"answer", id:thread})).answer;
+  assert.deepEqual([after.n, after.people, after.high], [4, 4, 20011]);
+});
+
+test("ride answers gather the same offer from nearby windows and round other people's times", async t => {
+  const call = fixture(t);
+  const spec = {provider:"Uber", offer:"UberX", variant:"Uptown to the airport", fulfillment:"On demand", originZip:"28202", destinationZip:"28208"};
+  const ride = (owner, minutesAgo, cents, extra = {}) => call("/api/feeds", owner, {action:"publish", spec:{...spec, ...extra}, context:"",
+    eventId:"e-" + owner, cents, observedAt:new Date(Date.now() - minutesAgo * 60000).toISOString()});
+  const latest = await ride("a", 10, 3600);
+  assert.equal(latest.status, 200);
+  await ride("b", 50, 2900, {offer:"uberx "});
+  await ride("c", 100, 3000);
+  await ride("d", 200, 1000);
+  await ride("e", 20, 5000, {destinationZip:"28209"});
+  const {answer} = await call("/api/community", "a", null, {mode:"answer", id:latest.thread});
+  assert.equal(answer.scope.kind, "window");
+  assert.deepEqual([answer.n, answer.people, answer.low, answer.high], [2, 2, 2900, 3000]);
+  assert.equal(answer.spanHours, null);
+  const visitor = (await call("/api/community", "", null, {mode:"answer", id:latest.thread})).answer;
+  assert.equal(visitor.people, 3);
+  // Timing uses clock hours only, the same detail anyone can see for each price.
+  assert.ok([1, 2].includes(visitor.spanHours));
+  assert.equal(visitor.spanMinutes, undefined);
+  assert.match(visitor.earliest, /T\d\d:00:00\.000Z$/);
+});

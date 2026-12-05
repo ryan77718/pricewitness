@@ -119,7 +119,7 @@ test("invalid prices, malformed dates, unsigned writes, foreign origins, and add
   const call=fixture(t);
   assert.equal((await call("",input)).status,401);
   assert.equal((await call("one",input,"https://elsewhere.test")).status,403);
-  for (const invalid of [{cents:-100},{seen:"2026-02-31"},{context:""}])
+  for (const invalid of [{cents:-100},{seen:"2026-02-31"},{context:"x".repeat(181)}])
     assert.equal((await call("one",{...input,quotes:[quote,{...quote,...invalid}]})).status,400);
   assert.equal((await call("one",{...input,thread:"example-headphones"})).status,400);
   const feed=await call("");
