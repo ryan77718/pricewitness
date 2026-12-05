@@ -1,10 +1,18 @@
 # PriceWitness
 
-A community price-comparison site for products, travel, rides and subscriptions. Shoppers can publish a single quote, compare two quotes, add sightings to an existing comparison, comment and keep a private watchlist.
+A community price-comparison site for products, travel, rides and subscriptions. It answers one everyday question: *was I charged about what other people were, for the same thing?* Shoppers can check a price privately, add it with one tap, start a new comparison, comment and save items to follow.
+
+## Check a price
+
+The home page opens with **Check a price**. A shopper pastes a link or types the store and item (or shares from a phone), picks the matching item and types the price they saw. The device asks `GET /api/community?mode=answer&id=…` for what *other* people saw (the viewer's own prices are left out) and compares on the device, so the price is never sent unless the shopper taps **Add my price**. The answer is green, orange or gray, with how sure it is, ordinary reasons for a gap and one-minute double-checks (signed out, website versus app, or a friend's link `/?item=…&check=1`). The rules live in `public/answer.js` and on the methods page under "The price check answer"; the screens are in `public/check.js`.
+
+Links are read on the device for the store, item number and product name; the store's site is never visited. An iPhone Share shortcut can open `/#check=` followed by the URL-encoded shared text. Text after the `#` never reaches the server and is cleared from the address right away. The Android share target sends the store and a single price the same way.
+
+## Explore prices
 
 The explorer opens with the newest comparison that has at least two sightings. The arrows browse up to four offers, with labeled examples filling any empty places. Select a price tag, bar, or dot to inspect the underlying reports. **Low & high** shows dates and conditions side by side.
 
-Drag the price marker or enter a quote to compare it with the median and see how many sightings were cheaper. For grouped prices the checker gives a lower bound whenever the exact count is uncertain. The quote stays on the device. Each chart uses at most 16 price groups and requests individual sightings one page at a time.
+Drag the price marker or type a price to compare it with the middle price and see how many prices were lower; **Is it fair?** opens the full answer. For grouped prices the chart gives a lower bound whenever the exact count is uncertain. The price stays on the device. Each chart uses at most 16 price groups and requests individual sightings one page at a time.
 
 ## Run locally
 
@@ -18,7 +26,7 @@ Run `npm run build` followed by `npm test`. The running local preview picks up t
 
 ### Connected local prices
 
-Open **App feeds** to find 45 supported providers across nine sectors. Browse a sector or search across the directory and choose an offer to report or connect. See [the feed research and launch priorities](docs/price-feed-research.md). The Chrome / Edge companion runs on the provider's website after the shopper pairs it and clicks a visible USD price. It sends changes for up to 15 minutes while the tab is visible. Sharing ends when the page navigates, the selected price disappears, the timer expires or the shopper stops it. The companion is supplied as an unpacked extension for this preview.
+Open **Connect an app** to find 45 supported providers across nine sectors. Browse a sector or search across the directory and choose an offer to report or connect. See [the feed research and launch priorities](docs/price-feed-research.md). The Chrome / Edge companion runs on the provider's website after the shopper pairs it and clicks a visible USD price. It sends changes for up to 15 minutes while the tab is visible. Sharing ends when the page navigates, the selected price disappears, the timer expires or the shopper stops it. The companion is supplied as an unpacked extension for this preview.
 
 Compatible apps and shortcuts can use the same connection by sending JSON to `POST /api/price-events` with a scoped bearer token. Each event carries a unique `eventId`, a UTC `observedAt` timestamp and integer `cents`. The connection code is shown once. Disconnecting it revokes future access. The site stores its hash. These are shopper-authorized contributions. Merchant sign-in and provider-issued OAuth connections are outside this build.
 

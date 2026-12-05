@@ -46,6 +46,10 @@ async function feedBody(request) {
   if (!data || typeof data!=="object" || Array.isArray(data)) throw new InputError("Invalid request.");
   return data;
 }
+// The same offer, whatever the capitalization or spacing. Also groups the same offer across clock windows.
+function offerKey(spec) {
+  return Object.entries(spec).filter(([key])=>key!=="offer" || !spec.productCode).map(([,value])=>String(value).trim().replace(/\s+/g," ").toLowerCase());
+}
 function confirmedTime(value) {
   if (typeof value!=="string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(value)) throw new InputError("Send the time the price was seen in UTC.");
   const time=Date.parse(value);
@@ -72,7 +76,7 @@ async function recordLocalPrice(db, owner, spec, context, data, feed=null) {
   if(prior) return receipt(prior);
   if (time>Date.now()+60000 || time<Date.now()-86400000) throw new InputError("Send a quote observed within the past 24 hours.");
   const {minutes:windowMinutes,category}=markets[spec.provider];
-  const normalized=Object.entries(spec).filter(([key])=>key!=="offer" || !spec.productCode).map(([,value])=>value.trim().replace(/\s+/g," ").toLowerCase());
+  const normalized=offerKey(spec);
   // Everyday reports share fixed clock windows. An organized price check is one comparison per offer and
   // code, so two participants checking seconds apart never land on opposite sides of a window boundary.
   const minutes=campaign ? 0 : windowMinutes;
@@ -134,7 +138,8 @@ async function feedApi(request,env,path) {
       await db.prepare("UPDATE price_feeds SET token_hash=NULL WHERE id=? AND owner=?").bind(identifier(data.id),owner).run();
       return json({});
     }
-    const spec=validateSpec(data.spec), context=field(data.context,180,"account and offer conditions");
+    // A one-tap report from the price check may leave the conditions blank.
+    const spec=validateSpec(data.spec), context=field(data.context,180,"account and offer conditions",true);
     if(data.action==="publish") return json(await recordLocalPrice(db,owner,spec,context,data));
     if(data.action!=="connect") throw new InputError("Unknown action.");
     const campaign=testCode(data.campaign);

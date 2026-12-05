@@ -192,8 +192,8 @@
 .feature-story {grid-column:2;min-width:0;overflow-wrap:anywhere}
 .feature-byline {display:flex;align-items:center;flex-wrap:wrap;gap:12px;color:#44503f;font:650 .78rem var(--mono);text-transform:uppercase;letter-spacing:.055em}
 .sample-label,.example-chip {color:#5c6559;background:#edf0e7;border:1px solid #cbd0c1;border-radius:3px;padding:2px 6px;font:500 .75rem var(--sans);letter-spacing:0;text-transform:none}
-.feature-story h1 {font:400 clamp(42px,4.65vw,71px)/.99 var(--serif);letter-spacing:-.055em;margin:13px 0 12px}
-.feature-story h1 em {display:block;color:var(--burnt);font-weight:400}
+.feature-story h2 {font:400 clamp(42px,4.65vw,71px)/.99 var(--serif);letter-spacing:-.055em;margin:13px 0 12px}
+.feature-story h2 em {display:block;color:var(--burnt);font-weight:400}
 .feature-offer {font-weight:650;font-size:1rem;line-height:1.35}
 .feature-terms {color:var(--muted);font-size:.86rem;line-height:1.4;margin-top:3px}
 .feature-lab {grid-column:2;align-self:center;min-width:0;border-top:1px solid #bbc1b3;padding-top:5px;margin-top:16px}
@@ -214,7 +214,7 @@
 @media (max-width:960px) and (min-width:701px) {
   .spotlight {grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr);column-gap:24px}
   .price-ticket {padding:7px 9px;min-width:108px}
-  .feature-story h1 {font-size:clamp(40px,5vw,50px)}
+  .feature-story h2 {font-size:clamp(40px,5vw,50px)}
   .feature-pager {gap:4px}
   .feature-figure figcaption {padding-inline:10px}
 }
@@ -229,7 +229,7 @@
   .price-ticket {display:none}
   .feature-category {font-size:1.1rem}
   .feature-story {align-self:center}
-  .feature-story h1 {font-size:clamp(31px,6.6vw,47px);margin:8px 0 9px}
+  .feature-story h2 {font-size:clamp(31px,6.6vw,47px);margin:8px 0 9px}
   .feature-byline {font-size:.71rem;gap:6px}
   .feature-terms,.feature-offer {font-size:.82rem}
   .feature-lab,.feature-source {grid-column:1/-1}
@@ -248,7 +248,7 @@
   .mast .brand img {width:27px}
   #featured {margin:18px 0 23px}
   .spotlight {column-gap:13px}
-  .feature-story h1 {font-size:clamp(29px,7.45vw,38px)}
+  .feature-story h2 {font-size:clamp(29px,7.45vw,38px)}
   .feature-offer span {font-weight:400}
   .feature-terms {font-size:.76rem}
   .feature-lab {margin-top:15px}

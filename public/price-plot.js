@@ -59,7 +59,7 @@ function ticksFor({count, low, median, high, bins}) {
 
 function textForBand(band, format) {
   const interval = band.lo === band.hi ? format(band.lo) : format(band.lo) + "–" + format(band.hi);
-  return interval + " · " + numberFormat.format(band.n) + (band.n === 1 ? " sighting" : " sightings");
+  return interval + " · " + numberFormat.format(band.n) + (band.n === 1 ? " price" : " prices");
 }
 
 // Each occupied bin exposes its actual extrema. Interior prices can have an
@@ -77,18 +77,19 @@ export function cheaperCount(bands, cents) {
 /**
  * Draw an aggregated price distribution. All amounts, including bin ends, are cents.
  * A bin's lo and hi are the lowest and highest cents in its closed interval.
- * Checking a quote is entirely local to this element.
+ * Checking a quote is entirely local to this element. With onCheck, "Is it fair?" hands the price to the full
+ * answer screen, which also stays on the device.
  */
-export function mountPricePlot(container, snapshot, onSelectBand) {
+export function mountPricePlot(container, snapshot, onSelectBand, onCheck) {
   const {currency = "USD", count = 0, low, median, high, bins = [], edges = [], examples = false} = snapshot;
   const root = makeElement("section", "pw-plot");
   const plotId = "price-plot-" + ++nextPlotId;
   root.setAttribute("aria-labelledby", plotId + "-title");
   const top = makeElement("div", "pw-plot__top");
-  const title = makeElement("h3", "pw-plot__title sr", "Reported prices");
+  const title = makeElement("h3", "pw-plot__title sr", "Prices people saw");
   title.id = plotId + "-title";
   top.append(title, makeElement("span", "pw-plot__count",
-    numberFormat.format(count) + (examples ? " example" : "") + (count === 1 ? " sighting" : " sightings")));
+    numberFormat.format(count) + (examples ? " example" : "") + (count === 1 ? " price" : " prices")));
   const evidence = makeElement("div","pw-plot__evidence");
   evidence.append(top);
   root.append(evidence);
@@ -110,19 +111,19 @@ export function mountPricePlot(container, snapshot, onSelectBand) {
   const grid = makeElement("div", "pw-plot__grid");
   const stage = makeElement("div", "pw-plot__stage");
   stage.setAttribute("role", "group");
-  stage.setAttribute("aria-label", "Price frequencies. Use the arrow keys to inspect prices and Enter to open their sightings.");
+  stage.setAttribute("aria-label", "How many people saw each price. Use the arrow keys to move between prices and Enter to see them.");
   if (!pointMode) {
     const peak = Math.max(1, ...ticks.map(bin => bin.n));
     const lines = makeElement("div", "pw-plot__guides");
     lines.setAttribute("aria-hidden", "true");
     lines.append(makeElement("i"), makeElement("i"), makeElement("i"));
     grid.append(lines);
-    const maxLabel = makeElement("span", "pw-plot__peak", numberFormat.format(peak)+(peak===1?" sighting":" sightings"));
-    maxLabel.title = "Tallest bar: " + numberFormat.format(peak) + " reports";
+    const maxLabel = makeElement("span", "pw-plot__peak", numberFormat.format(peak)+(peak===1?" price":" prices"));
+    maxLabel.title = "Tallest bar: " + numberFormat.format(peak) + " prices";
     lines.firstElementChild.append(maxLabel);
   }
 
-  const medianName = count === 1 || low === high ? "Reported price" : "Median";
+  const medianName = count === 1 || low === high ? "Price seen" : "Middle price";
   const annotation = makeElement("div", "pw-plot__annotation");
   const annotationText = makeElement("span");
   annotation.append(annotationText);
@@ -144,11 +145,11 @@ export function mountPricePlot(container, snapshot, onSelectBand) {
       axes.append(label);
     }
     if (onSelectBand) {
-      axes.insertBefore(makeElement("span","pw-plot__hint",pointMode ? "Select a dot for sightings" : "Select a bar for sightings"),axes.lastElementChild);
+      axes.insertBefore(makeElement("span","pw-plot__hint",pointMode ? "Tap a dot to see those prices" : "Tap a bar to see those prices"),axes.lastElementChild);
     }
   } else {
     axes.append(makeElement("span", "pw-plot__equal", count === 1
-      ? "One report so far" : "All reports recorded the same price"));
+      ? "One price so far" : "Everyone saw the same price"));
   }
   const slider = makeElement("input", "pw-plot__slider");
   slider.type = "range";
@@ -171,7 +172,7 @@ export function mountPricePlot(container, snapshot, onSelectBand) {
         receipt.type="button";
         receipt.addEventListener("click",()=>onSelectBand({lo:report.cents,hi:report.cents}));
       }
-      const label = edges.length === 1 ? "Reported price" : index === 0 ? "Lowest sighting" : "Highest sighting";
+      const label = edges.length === 1 ? "Price seen" : index === 0 ? "Lowest price" : "Highest price";
       receipt.append(makeElement("span","receipt-label",label),makeElement("strong","",format(report.cents)),
         makeElement("span","receipt-context",report.context),makeElement("small","",dayLabel(report.seen)));
       pair.append(receipt);
@@ -182,16 +183,16 @@ export function mountPricePlot(container, snapshot, onSelectBand) {
   switcher.setAttribute("role","group");
   switcher.setAttribute("aria-label","Comparison view");
   top.insertBefore(switcher,title.nextSibling);
-  const modes = edges.length ? ["Distribution","Low & high"] : ["Distribution"];
+  const modes = edges.length ? ["All prices","Low & high"] : ["All prices"];
   for (const [index,name] of modes.entries()) {
     const control = makeElement("button","",name);
     control.type = "button";
     control.setAttribute("aria-pressed",String(index===0));
-    if (index===1 && edges.length===1) control.textContent="Sighting";
+    if (index===1 && edges.length===1) control.textContent="The price";
     control.addEventListener("click",()=>{
       chart.hidden = index===1;
       pair.hidden = index===0;
-      label.textContent = index===0 && high>low ? "Slide or enter your price" : "Enter your price";
+      label.textContent = index===0 && high>low ? "Slide or type your price" : "Type your price";
       for (const item of switcher.children) item.setAttribute("aria-pressed",String(item===control));
     });
     switcher.append(control);
@@ -287,7 +288,7 @@ export function mountPricePlot(container, snapshot, onSelectBand) {
 
   const form = makeElement("form", "pw-plot__check");
   form.noValidate = true;
-  const label = makeElement("label", "pw-plot__check-label", high>low ? "Slide or enter your price" : "Check your price");
+  const label = makeElement("label", "pw-plot__check-label", high>low ? "Slide or type your price" : "Type your price");
   label.title = "This private check stays on your device.";
   label.htmlFor = plotId + "-input";
   const control = makeElement("div", "pw-plot__control");
@@ -303,11 +304,9 @@ export function mountPricePlot(container, snapshot, onSelectBand) {
   input.setAttribute("aria-label", "Your private price in " + currency);
   const check = makeElement("button", "pw-plot__submit");
   check.type = "submit";
-  check.setAttribute("aria-label", "Check price");
-  
-  check.textContent = "Check price";
+  check.textContent = onCheck ? "Is it fair?" : "Check";
   control.append(prefix, input, check);
-  const privacy = makeElement("p","pw-plot__privacy","Only visible to you");
+  const privacy = makeElement("p","pw-plot__privacy","Only you can see this");
   form.append(label,control,privacy);
   const result = makeElement("p", "pw-plot__result");
   result.setAttribute("role", "status");
@@ -340,17 +339,17 @@ export function mountPricePlot(container, snapshot, onSelectBand) {
     quoteLine.style.left = position(cents) + "%";
     const difference = cents - median;
     const relative = difference === 0 ? "matches" : difference > 0 ? "above" : "below";
-    const target = count === 1 || high === low ? "reported price" : "median";
-    const verdict = difference === 0 ? "Matches the " + target : format(Math.abs(difference)) + " " + relative + " the " + target;
+    const target = count === 1 || high === low ? "price seen" : "middle price";
+    const verdict = difference === 0 ? "Same as the " + target : format(Math.abs(difference)) + " " + relative + " the " + target;
     const {lower,upper} = cheaperCount(ticks,cents);
     let context;
-    if (count===1) context = "Based on one sighting.";
-    else if (low===high) context = "All " + numberFormat.format(count) + " sightings were " + format(low) + ".";
-    else if (cents < low) context = "Below every reported price.";
-    else if (cents > high) context = "Above every reported price.";
-    else if (cents === low) context = "Matches the lowest sighting.";
-    else if (cents === high) context = "Matches the highest sighting.";
-    else context = (lower===upper ? "" : "At least ") + numberFormat.format(lower) + " of " + numberFormat.format(count) + " sightings were lower.";
+    if (count===1) context = "Based on one price.";
+    else if (low===high) context = "All " + numberFormat.format(count) + " prices were " + format(low) + ".";
+    else if (cents < low) context = "Lower than every price seen.";
+    else if (cents > high) context = "Higher than every price seen.";
+    else if (cents === low) context = "Same as the lowest price.";
+    else if (cents === high) context = "Same as the highest price.";
+    else context = (lower===upper ? "" : "At least ") + numberFormat.format(lower) + " of " + numberFormat.format(count) + " prices were lower.";
     result.replaceChildren(makeElement("strong","",verdict + "."),document.createTextNode(" " + context));
     input.removeAttribute("aria-invalid");
     delete result.dataset.error;
@@ -368,11 +367,12 @@ export function mountPricePlot(container, snapshot, onSelectBand) {
       clearQuote();
       input.setAttribute("aria-invalid", "true");
       result.dataset.error = "true";
-      result.textContent = "Enter a price of zero or more, using up to two decimal places.";
+      result.textContent = "Type the price as a number, like 36 or 36.50.";
       input.focus();
       return;
     }
     applyQuote(cents);
+    onCheck?.(cents);
   });
   input.addEventListener("input", () => {
     if (!input.value.trim()) return clearQuote();

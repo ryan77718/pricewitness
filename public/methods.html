@@ -18,7 +18,7 @@
 <main class="methods">
   <h1>Methods and data</h1>
   <p class="lede">PriceWitness collects the prices real shoppers were shown for the same offer, so differences that companies normally keep private can be seen side by side. This page explains how reports are matched, what each field means, how records are protected from tampering, what stays private and what the data can and cannot show. It is written for shoppers, reporters, researchers and regulators alike.</p>
-  <nav class="toc" aria-label="On this page"><a href="#records">What a report is</a><a href="#matching">Matching</a><a href="#reading">Reading a comparison</a><a href="#price-checks">Price checks</a><a href="#tiers">Evidence levels</a><a href="#fingerprints">Fingerprints</a><a href="#privacy">Privacy</a><a href="#dictionary">Data dictionary</a><a href="#wording">Wording and corrections</a><a href="#limits">Limits</a></nav>
+  <nav class="toc" aria-label="On this page"><a href="#records">What a report is</a><a href="#matching">Matching</a><a href="#reading">Reading a comparison</a><a href="#answer">The price check answer</a><a href="#price-checks">Price checks</a><a href="#tiers">Evidence levels</a><a href="#fingerprints">Fingerprints</a><a href="#privacy">Privacy</a><a href="#dictionary">Data dictionary</a><a href="#wording">Wording and corrections</a><a href="#limits">Limits</a></nav>
 
   <section id="records">
     <h2>What a report is</h2>
@@ -30,7 +30,7 @@
       <li><strong>The shopper's setup.</strong> Signed in or not, member or not, device, app or website, where the shopper was and whether they had looked at the item before. Every answer is optional.</li>
       <li><strong>Proof.</strong> An evidence level and a digital fingerprint of the record (see below).</li>
     </ol>
-    <p>Reports arrive four ways: typed into the website, shared from a phone's share menu, captured by the PriceWitness browser companion when a shopper clicks a price, or sent by an app the shopper connected. The route is recorded with each sighting.</p>
+    <p>Reports arrive five ways: added with one tap after a private price check, typed into the website, shared from a phone's share menu, captured by the PriceWitness browser companion when a shopper clicks a price, or sent by an app the shopper connected. The route is recorded with each sighting.</p>
   </section>
 
   <section id="matching">
@@ -48,8 +48,40 @@
 
   <section id="reading">
     <h2>Reading a comparison</h2>
-    <p>Each comparison shows the number of sightings and of different shoppers, the lowest, highest and middle (median) price, and the <strong>spread</strong>: the highest price minus the lowest, divided by the lowest. You can also enter your own quote privately to see how many sightings were cheaper; your quote stays on your device.</p>
+    <p>Each comparison shows the number of sightings and of different shoppers, the lowest, highest and middle (median) price, and the <strong>spread</strong>: the highest price minus the lowest, divided by the lowest. You can also check your own price privately; see <a href="#answer">the price check answer</a>.</p>
     <p>A spread on its own shows that different prices were seen. It does not show why. Prices also move for ordinary reasons: stock running out, a sale starting, a fare class selling out, a different seller winning the listing. Researchers separate these with a simple rule: <em>difference minus noise equals personalization</em>. They run two identical “control” checks at the same moment to measure ordinary noise, and count only the gap beyond that noise. PriceWitness's organized price checks are designed to make that kind of test possible.</p>
+  </section>
+
+  <section id="answer">
+    <h2>The price check answer</h2>
+    <p>The price check answers one question: <em>was I charged about what other people were, for the same thing?</em> The shopper picks the matching item and types the price they saw. Their device asks PriceWitness for what <strong>other</strong> people saw, then compares on the device. The shopper's price is not sent unless they tap “Add my price.” Their own earlier prices are left out of the comparison. Each other person counts once, with their newest price, so no one person can set the answer. Words searched to find the item never include an amount of money, and text shared from another app is read only for the store, a link and a price.</p>
+    <p><strong>Which prices count.</strong></p>
+    <ul>
+      <li>Typed reports: prices seen in the last 30 days.</li>
+      <li>Rides, delivery, hotels and flights (15- and 30-minute windows): the same offer in about the last 2 hours. The 2 hours are counted in whole windows, so they can stretch up to 2 hours and 30 minutes.</li>
+      <li>Daily local offers (groceries, retail, broadband, subscriptions): the same offer in the last 7 days.</li>
+      <li>An organized price check: every price in that check.</li>
+    </ul>
+    <p><strong>The usual range.</strong> With 10 or more people, “most people” means the middle 80% of their prices: from the 10th to the 90th percentile. With fewer, the usual range runs from the lowest price to the highest.</p>
+    <table>
+      <thead><tr><th scope="col">Answer</th><th scope="col">When it shows</th></tr></thead>
+      <tbody>
+        <tr><td>Gray: not enough yet</td><td>Fewer than 3 other people checked, by the rules above.</td></tr>
+        <tr><td>Green: lower than most</td><td>The price is below the usual range.</td></tr>
+        <tr><td>Green: about the same</td><td>The price is in the usual range, or no more than 2% above its top (at least 1 cent).</td></tr>
+        <tr><td>Orange: more than most</td><td>The price is more than 2% above the top of the usual range. The answer gives the dollar difference from the top and from the bottom of the range.</td></tr>
+      </tbody>
+    </table>
+    <p><strong>How sure is this?</strong> Points are added up:</p>
+    <ul>
+      <li>People: 10 or more other people, 2 points; 5 to 9, 1 point.</li>
+      <li>Timing, by clock hour: all in the same or neighboring clock hours (so within 2 hours), 2 points; all within 24 clock hours, 1 point. When some prices only have a day: all on the same day, 1 point.</li>
+      <li>Proof: at least a third of the prices came with a screenshot fingerprint or page capture, 1 point.</li>
+    </ul>
+    <p>4 or more points is <strong>strong</strong>, 2 or 3 is <strong>some</strong>, and 0 or 1 is <strong>weak</strong>. The answer always names the people, the timing and the proof behind the level. To protect other shoppers, the timing uses only the clock hour of each price, the same detail anyone can already see.</p>
+    <p><strong>What the answer does not say.</strong> It describes what people saw. It never says why a company charged a price. Under every answer, a short list names ordinary reasons for a gap for that kind of purchase, such as member prices, fees, a different size or a different pickup spot.</p>
+    <p><strong>Double-checks.</strong> A shopper can check the same thing again within minutes with one thing changed: signed out instead of signed in, or the website instead of the app. The pair is shown on the device. Adding it records both prices with the one thing that changed, so pairs can be counted later. Comparisons that keep one price per person in each time window (rides, delivery, hotels, flights and daily local offers) can't hold a pair, so there the pair is shown but not added.</p>
+    <p><strong>One-tap “Add my price.”</strong> It adds the price with the time it was seen, and, if the shopper leaves them in, the device type, app or website, the two quick answers (signed in, member) and their state. All of these are shown before the tap and can be changed. The setup answers and state follow the usual privacy rules: totals only, once 3 people have reported.</p>
   </section>
 
   <section id="price-checks">

@@ -161,8 +161,76 @@ async function readItem(db,owner,id,includeRecords=true) {
   const summary={...asSummary(t),plot:{...plot,edges},evidence};
   return includeRecords ? {...summary,quotes:quotes.rows,comments:replies.rows,moreQuotes:quotes.more,moreComments:replies.more} : summary;
 }
+// The private price check ("Was I charged fairly?"). This read returns only what other people saw.
+// The shopper's own price never reaches the server: their device compares it (public/answer.js).
+// public/methods.html#answer describes these rules in plain words.
+const ANSWER_ROWS = 5000;
+const ANSWER_RECENT_DAYS = 30;  // Typed reports: prices from the last 30 days.
+const ANSWER_MIN_PEOPLE = 3;    // The timing spread appears only once this many other people checked.
+// The same offer across clock windows, up to now: the last 2 hours for short windows, the last 7 days for daily ones.
+const answerLookback = minutes => minutes >= 1440 ? 7*1440 : 120;
+function answerStats(t, all, scope) {
+  // Each person counts once, with their newest price, so no one person can set the usual range.
+  const newest = new Map(), later = (a, b) => (a.observed_at||a.seen) > (b.observed_at||b.seen) ||
+    ((a.observed_at||a.seen) === (b.observed_at||b.seen) && a.seq > b.seq);
+  for (const row of all) {
+    const prior = newest.get(row.who);
+    if (!prior || later(row, prior)) newest.set(row.who, row);
+  }
+  const rows = [...newest.values()];
+  const cents = rows.map(r=>r.cents).sort((a,b)=>a-b), n = cents.length, people = n;
+  const stats = {id:t.id, title:t.title, merchant:t.merchant, category:t.category, variant:t.variant, currency:t.currency,
+    market:t.market||"", period_start:t.period_start||null, period_minutes:t.period_minutes||null, campaign:t.campaign||"",
+    offer_spec:t.offer_spec||null, examples:!!t.examples, scope, n, people, proof:rows.filter(r=>r.tier>0).length,
+    timed:n>0 && rows.every(r=>r.observed_at)};
+  if (!n) return stats;
+  const at = share => cents[Math.round(share*(n-1))];
+  const days = rows.map(r=>(r.observed_at||r.seen).slice(0,10)).sort();
+  Object.assign(stats, {low:cents[0], p10:at(.1), median:(cents[Math.floor((n-1)/2)]+cents[Math.floor(n/2)])/2, p90:at(.9), high:cents[n-1],
+    spanDays:Math.round((Date.parse(days.at(-1))-Date.parse(days[0]))/86400000)+1});
+  if (stats.timed) {
+    // Other shoppers' times are only ever used to the clock hour, the same detail anyone can see for each price.
+    const hours = rows.map(r=>Math.floor(Date.parse(r.observed_at)/3600000));
+    stats.earliest = new Date(Math.min(...hours)*3600000).toISOString();
+    stats.spanHours = people >= ANSWER_MIN_PEOPLE ? Math.max(...hours)-Math.min(...hours) : null;
+  } else {
+    stats.earliest = days[0];
+    stats.spanHours = null;
+  }
+  return stats;
+}
+async function readAnswer(db, owner, id) {
+  const sample = examples.find(e=>e.id===id);
+  if (sample) return answerStats(sample, sample.quotes.map((q,seq)=>({cents:q.cents, who:q.id, tier:0, seen:q.seen, observed_at:null, seq})), {kind:"example"});
+  const t = await db.prepare("SELECT id,title,merchant,category,variant,currency,market,period_start,period_minutes,offer_spec,campaign FROM threads WHERE id=?").bind(id).first();
+  if (!t) throw new InputError("This comparison is no longer available.",404);
+  let scope, where, args;
+  if (t.campaign) {
+    // An organized price check is one test: every price in it counts.
+    scope = {kind:"check", code:t.campaign}; where = "thread=?"; args = [t.id];
+  } else if (t.offer_spec && t.period_start) {
+    // The shopper is checking a price they see now, so the comparison runs up to now, whichever window they picked.
+    const lookback = answerLookback(t.period_minutes), step = t.period_minutes*60000, now = Date.now();
+    const from = new Date(Math.floor((now-lookback*60000)/step)*step).toISOString();
+    const key = JSON.stringify(offerKey(JSON.parse(t.offer_spec)));
+    const nearby = await allRows(db.prepare(`SELECT id,offer_spec FROM threads WHERE merchant=? AND campaign IS NULL AND offer_spec IS NOT NULL
+      AND period_start>=? AND period_start<=? ORDER BY period_start DESC LIMIT 500`).bind(t.merchant, from, new Date(now).toISOString()));
+    const ids = nearby.filter(row=>JSON.stringify(offerKey(JSON.parse(row.offer_spec)))===key).map(row=>row.id).slice(0,40);
+    scope = {kind:"window", minutes:lookback};
+    if (!ids.length) return answerStats(t, [], scope);
+    where = "thread IN ("+ids.map(()=>"?").join(",")+")"; args = ids;
+  } else {
+    const from = new Date(Date.now()-ANSWER_RECENT_DAYS*86400000).toISOString().slice(0,10);
+    scope = {kind:"recent", days:ANSWER_RECENT_DAYS}; where = "thread=? AND seen>=?"; args = [t.id, from];
+  }
+  // The viewer's own prices are left out: the check compares them with everyone else.
+  const rows = await allRows(db.prepare("SELECT cents,owner AS who,tier,seen,observed_at,rowid AS seq FROM observations WHERE "+where+" AND owner<>? ORDER BY coalesce(observed_at,seen) DESC,rowid DESC LIMIT ?")
+    .bind(...args, owner, ANSWER_ROWS));
+  return answerStats(t, rows, scope);
+}
 async function communityRead(db,owner,url) {
   const p=new URL(url).searchParams, mode=p.get("mode");
+  if(mode==="answer") return {answer:await readAnswer(db,owner,identifier(p.get("id"))),signedIn:!!owner};
   if(mode==="featured") {
     const live = await allRows(db.prepare(`SELECT t.id,t.title FROM threads t WHERE EXISTS
       (SELECT 1 FROM observations o WHERE o.thread=t.id LIMIT 1 OFFSET 1)
