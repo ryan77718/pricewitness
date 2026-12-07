@@ -7,6 +7,7 @@ import {evidenceFields,readEvidence,evidenceBadges,evidenceSummary} from "./evid
 import {testCode} from "./evidence.js";
 import {createCheck,speakUpLine} from "./check.js";
 import {noticeWords} from "./read-text.js";
+import {send,read} from "./device.js";
 
 const $ = selector => document.querySelector(selector);
 const dialog = $("#dialog");
@@ -32,8 +33,7 @@ function toast(message) {
 }
 async function request(params, body) {
   const url="/api/community"+(params?"?"+new URLSearchParams(params):"");
-  const options=body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store"};
-  const res=await fetch(url,options);
+  const res=body?await send(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}):await read(url,{cache:"no-store"});
   const data=await res.json().catch(()=>({}));
   if(!res.ok)throw Error(data.error || "Couldn’t reach the price index. Try again.");
   return data;
@@ -284,7 +284,7 @@ function recordList(t) {
   const entries=list.map(x=>{
     const removal=x.own?button(comments?"remove-comment":"remove-quote","Remove","text-btn",attr(x.id)):"";
     const by=h(x.alias)+" · "+h(dayLabel(comments?x.created:x.seen));
-    // Anyone signed in can report someone else's comment once. After 3 reports it is hidden from everyone but its author.
+    // Each device can report someone else's comment once. After reports from 3 devices it is hidden from everyone but its author.
     const report=comments&&!x.own&&!t.examples?(x.reported?'<span class="reported-note">Reported</span>':button("report-comment","Report","text-btn",attr(x.id))):"";
     const hidden=comments&&x.hidden?'<p class="form-note">Only you can see this comment now: several people reported it.</p>':"";
     return comments?`<div class="comment-row"><div>${h(x.body)}</div><small>${by} ${removal}${report}</small>${hidden}</div>`:
@@ -344,8 +344,8 @@ function quoteFields(n,label,amount=""){return '<fieldset><legend>'+h(label)+'</
 const addDetails=content=>'<details class="add-details"><summary>Add details <span class="form-note">(optional: they make your price more useful)</span></summary><div class="field-set">'+content+'</div></details>';
 function requireAccess(){
  if(!state.ready){toast("The feed is connecting. Try again in a moment.");return false}
- if(state.signed)return true;
- show("Sign in to add a price",'<p>Checking a price needs no account. To add a price, save an item or comment, sign in. Your name isn’t shown unless you choose one.</p><a class="primary signin-link" href="/signin-with-chatgpt?return_to='+encodeURIComponent(location.pathname+location.search+location.hash)+'" target="_top">Sign in with ChatGPT</a>');return false;
+ // No account needed: the first price, save or comment makes a private code on this device (device.js).
+ return true;
 }
 function savedAlias(){try{return localStorage.getItem("pricewitness-alias")||""}catch{return ""}}
 function share(t=null,append=false,prefill={}){
@@ -364,7 +364,7 @@ function share(t=null,append=false,prefill={}){
 const information={
  about:["Who we are",'<p><strong>We’re folks who are fed up with mega corporations using our data against us, to charge us whatever they think they can get away with.</strong> So we built a place for shoppers to compare notes.</p><p>PriceWitness is a small, independent project. It answers one everyday question: was I charged about what other people were, for the same thing? It sticks to what shoppers saw and doesn’t guess why any one company set a price.</p><h3>How it’s paid for</h3><p>PriceWitness has no ads, affiliate links, coupon commissions or paid placement. It takes no money from the companies whose prices it shows, and it doesn’t ask for your store passwords.</p><h3>Open for anyone to check</h3><p>The code is open source, so anyone can see exactly how it works: <a href="https://github.com/ryan77718/pricewitness" target="_blank" rel="noopener">PriceWitness on GitHub</a>. The <a href="/methods">methods page</a> explains how prices are matched, what each answer means and what the data can’t show.</p><h3>Contact</h3><p>Questions, press and partners: <a href="mailto:price_witness@outlook.com">price_witness@outlook.com</a>. To report a security or privacy problem privately, see <a href="https://github.com/ryan77718/pricewitness/security/policy" target="_blank" rel="noopener">how to report it</a>.</p>'],
  how:["How PriceWitness works",'<ol class="privacy-list"><li><strong>Find it.</strong> Paste a link or type the store and item. Pick the one that matches what you saw.</li><li><strong>Check your price.</strong> Type the price you saw. PriceWitness shows whether other people saw about the same, more or less. Your price stays on your device.</li><li><strong>Double-check and help.</strong> Check again signed out, or ask a friend to check. If you want, add your price so the next person gets a better answer.</li></ol><p>Prices change for many reasons: sales, coupons, fees, stock and timing. A difference shows what people saw. It can’t prove why.</p><p>Items marked “Example” use made-up prices to show how it works.</p><p><a href="/methods">Read the full methods</a>: how prices are matched, how answers are worked out, what each field means and what the data can’t show.</p>'],
- privacy:["Privacy",'<p><strong>Checking a price is private.</strong> The price you type to check stays on your device. It is sent only if you tap “Add my price.”</p><h3>What other people see</h3><p>Prices you add, the day and hour you saw them, the item details, comments, and the name you choose. With no name, you show as Anonymous shopper. If you connect an app, it shares the ZIP codes, store, item, price and time you set up. The browser helper sends only a price you pick. Your store passwords stay with the store.</p><h3>What stays private</h3><p>Other people see the hour you saw a price, not the minute. Your setup answers (signed in, member, phone or computer, app or website, where you were) and your state are never shown one price at a time. They appear only as totals once at least three people add prices for the same item. Screenshots and page captures never leave your device: only a digital fingerprint is sent. The app does not record your internet (IP) address with your prices. The state you pick when adding a price is remembered only on your device.</p><h3>What the app stores</h3><p>A sign-in code connects your prices, helpful votes and saved items. The app does not store your sign-in email or full name. A name to show can be saved on this device.</p><p>You can remove your own prices and comments. Disconnecting an app stops new prices; prices already added stay until you remove them. A removed price’s fingerprint stays in the public daily list; the fingerprint alone reveals nothing about you or the price. This site has no ads, tracking pixels or outside analytics. <a href="/methods#privacy">More in the methods</a>.</p>'],
+ privacy:["Privacy",'<p><strong>Checking a price is private.</strong> The price you type to check stays on your device. It is sent only if you tap “Add my price.”</p><h3>What other people see</h3><p>Prices you add, the day and hour you saw them, the item details, comments, and the name you choose. With no name, you show as Anonymous shopper. If you connect an app, it shares the ZIP codes, store, item, price and time you set up. The browser helper sends only a price you pick. Your store passwords stay with the store.</p><h3>What stays private</h3><p>Other people see the hour you saw a price, not the minute. Your setup answers (signed in, member, phone or computer, app or website, where you were) and your state are never shown one price at a time. They appear only as totals once at least three people add prices for the same item. Screenshots and page captures never leave your device: only a digital fingerprint is sent. The app does not record your internet (IP) address with your prices. The state you pick when adding a price is remembered only on your device.</p><h3>What the app stores</h3><p>There’s no account, email or password. The first time you add a price, save an item, comment, vote or report a comment, your browser makes a private code and keeps it on this device. It connects your prices, comments, votes, reports and saved items so you can see and remove them; the site stores only a fingerprint of it. If you clear this site’s data or switch devices, you start fresh: what you added stays, but it no longer shows as yours. A name to show can be saved on this device.</p><h3>Who runs the servers</h3><p>The site is hosted by Cloudflare. Like any host, Cloudflare sees visitors’ internet addresses; PriceWitness does not store them with your prices. The first time a new device adds something, Cloudflare’s person check (Turnstile) runs once to keep out automated programs. It loads only then, and Cloudflare sees only a short fingerprint of your device’s code, never the code.</p><p>You can remove your own prices and comments. Disconnecting an app stops new prices; prices already added stay until you remove them. A removed price’s fingerprint stays in the public daily list; the fingerprint alone reveals nothing about you or the price. This site has no ads, tracking pixels or outside analytics. <a href="/methods#privacy">More in the methods</a>.</p>'],
  guidelines:["Rules for adding prices",'<ul class="privacy-list"><li>Add prices you really saw. Include the day, store, fees, any member price and the exact item or trip.</li><li>Compare like with like. Start a new comparison for a different size, seller, currency or fare type.</li><li>Say what you saw, not why. Don’t claim a price was based on who you are unless you can show it.</li><li>Protect privacy. Leave out names, home addresses, account numbers and order numbers.</li><li>Keep comments about the item and the price, and be kind.</li></ul>']
 };
 
@@ -410,7 +410,7 @@ document.addEventListener("click",async e=>{
       case "pick-image":return check.pickImage(b.dataset.kind);
       case "followup":{
         const counted=await check.answerFollowUp(b.dataset.id,b.dataset.kind);
-        toast(b.dataset.kind==="skip"?"We won't ask about that again.":b.dataset.kind==="waiting"?"Thanks. We'll ask again in a few weeks.":counted?"Thank you. Your answer helps the next person.":"Thanks. Sign in to have your answer counted.");
+        toast(b.dataset.kind==="skip"?"We won't ask about that again.":b.dataset.kind==="waiting"?"Thanks. We'll ask again in a few weeks.":counted?"Thank you. Your answer helps the next person.":"Your answer couldn’t be saved. Please try again later.");
         showFollowUp();
         $("#door-input").focus({preventScroll:true});
         return;
@@ -419,7 +419,7 @@ document.addEventListener("click",async e=>{
       case "report-comment":{
         if(!requireAccess())return;
         const tid=activeItem.id;
-        return show("Report this comment?",'<p>Report it if it’s spam, rude, off topic, or shares someone’s private details. A comment reported by 3 different people is hidden from everyone but the person who wrote it.</p><div class="form-actions">'+button("detail","Keep it","small-btn",attr(tid))+button("confirm-report","Report","primary",attr(id)+' data-thread="'+h(tid)+'"')+'</div>');
+        return show("Report this comment?",'<p>Report it if it’s spam, rude, off topic, or shares someone’s private details. A comment reported from 3 different devices is hidden from everyone but the person who wrote it.</p><div class="form-actions">'+button("detail","Keep it","small-btn",attr(tid))+button("confirm-report","Report","primary",attr(id)+' data-thread="'+h(tid)+'"')+'</div>');
       }
       case "confirm-report":{
         b.disabled=true;await request(null,{action:"report-comment",id});

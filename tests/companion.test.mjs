@@ -6,6 +6,7 @@ import {createHash} from "node:crypto";
 import {localDatabase} from "../scripts/local-database.mjs";
 import worker from "../dist/server/index.js";
 import {readFacts,findNotice,readCartTotals,looksLikeCart,parseAmount,toCents,hasPrice,storeFor,siteOrigin,captureRecord,helperLink,LINK_FIELDS} from "../companion/reader.js";
+import {deviceKey, ownerOf} from "./device.mjs";
 
 function storage() {
   const state={};
@@ -29,7 +30,7 @@ class Element {
 test("paired companion requires price confirmation and sends only changing visible prices to its scoped feed",async t=>{
   const DB=localDatabase(":memory:");t.after(()=>DB.close());
   const endpoint="https://price.test/api/price-events", providerURL="https://www.target.com/p/example";
-  const req=new Request("https://price.test/api/feeds",{method:"POST",headers:{"content-type":"application/json","oai-authenticated-user-id":"tester"},body:JSON.stringify({
+  const req=new Request("https://price.test/api/feeds",{method:"POST",headers:{"content-type":"application/json","x-pw-device":deviceKey("tester")},body:JSON.stringify({
     action:"connect",context:"No membership",spec:{offer:"Tea",variant:"20 bags, Target",provider:"Target",originZip:"28205",branch:"Store 183",fulfillment:"Pickup"}
   })});
   const {token}=await (await worker.fetch(req,{DB})).json();

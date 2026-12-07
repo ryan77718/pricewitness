@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {localDatabase} from "../scripts/local-database.mjs";
 import worker, {PRICE_LIMIT_PER_DAY, COMMENT_LIMIT_PER_DAY, HIDE_AFTER_REPORTS} from "../dist/server/index.js";
 import {answerFor, answerWords} from "../public/answer.js";
+import {deviceKey, ownerOf} from "./device.mjs";
 
 const origin = "https://pricewitness.test";
 const PRICE_LIMIT_TEXT = "You've added 100 prices in the last 24 hours, the most allowed. Please try again tomorrow.";
@@ -20,7 +21,7 @@ function setup(t) {
   t.after(() => DB.close());
   async function call(path, {owner, token, body}={}) {
     const headers = new Headers({"Content-Type":"application/json", Origin:origin});
-    if (owner) headers.set("oai-authenticated-user-id", owner);
+    if (owner) headers.set("x-pw-device", deviceKey(owner));
     if (token) headers.set("Authorization", "Bearer "+token);
     const req = new Request(origin+path, {method:body ? "POST" : "GET", headers, body:body ? JSON.stringify(body) : undefined});
     const response = await worker.fetch(req, {DB});
@@ -35,7 +36,7 @@ function setup(t) {
   const count = (sql, ...args) => DB.prepare(sql).bind(...args).first().n;
   // A shopper past their first week: an app they connected 8 days ago and have since disconnected.
   const settle = owner => DB.prepare("INSERT OR IGNORE INTO price_feeds(id,owner,spec,context,token_hash,created) VALUES(?,?,'{}','',NULL,?)")
-    .bind("settled-"+owner, owner, new Date(Date.now()-8*86400000).toISOString()).run();
+    .bind("settled-"+owner, ownerOf(owner), new Date(Date.now()-8*86400000).toISOString()).run();
   return {DB, call, community, read, publish, add, count, observedAt, settle};
 }
 
@@ -51,14 +52,14 @@ test("each person can add at most 100 prices in 24 hours; retries are harmless a
   assert.equal((await add("a", "single-1")).status, 200);
   const refused = await add("a", "single-2");
   assert.deepEqual([refused.status, refused.error], [429, PRICE_LIMIT_TEXT]);
-  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='a'"), 100);
+  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='"+ownerOf("a")+"'"), 100);
   // Sending the same prices again (a retry) is not refused and adds nothing.
   assert.equal((await add("a", "pair-0", 2)).status, 200);
   assert.equal((await add("a", "single-1")).status, 200);
-  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='a'"), 100);
+  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='"+ownerOf("a")+"'"), 100);
   assert.equal((await add("b", "first")).status, 200);
   // Prices added more than 24 hours ago no longer count.
-  DB.prepare("UPDATE observations SET received_at=? WHERE rowid IN (SELECT rowid FROM observations WHERE owner='a' ORDER BY rowid LIMIT 2)").bind(twoDaysAgo()).run();
+  DB.prepare("UPDATE observations SET received_at=? WHERE rowid IN (SELECT rowid FROM observations WHERE owner='"+ownerOf("a")+"' ORDER BY rowid LIMIT 2)").bind(twoDaysAgo()).run();
   assert.equal((await add("a", "later", 2)).status, 200);
   assert.equal((await add("a", "later-still")).status, 429);
 });
@@ -75,14 +76,14 @@ test("prices from the price check count toward the limit; a connected app's pric
   assert.equal(first.status, 200);
   for (let i=0; i<49; i++) await add("c", "pair-"+i, 2);
   assert.equal((await add("c", "single")).status, 200);
-  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='c' AND channel IS NOT 'Connected app'"), 100);
+  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='"+ownerOf("c")+"' AND channel IS NOT 'Connected app'"), 100);
   assert.equal((await add("c", "one-too-many")).status, 429);
   const refused = await publish("c", {...chewy, offer:"Example cat food"}, "manual-2");
   assert.deepEqual([refused.status, refused.error], [429, PRICE_LIMIT_TEXT]);
   // A retry, or a new price that replaces this person's own price in the same comparison, adds no row.
   assert.equal((await publish("c", chewy, "manual-1")).thread, first.thread);
   assert.equal((await publish("c", chewy, "manual-3")).thread, first.thread);
-  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='c'"), 101);
+  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='"+ownerOf("c")+"'"), 101);
   // The connected app keeps working after the limit is reached.
   assert.equal((await fromApp("feed-2")).status, 200);
 });
@@ -100,8 +101,8 @@ test("each person can post at most 20 comments in 24 hours", async t => {
   // A retry of a comment already posted is harmless; other people can still comment.
   assert.equal((await say("b", "c-0")).status, 200);
   assert.equal((await say("a", "c-0")).status, 200);
-  assert.equal(count("SELECT COUNT(*) AS n FROM comments WHERE owner='b'"), 20);
-  DB.prepare("UPDATE comments SET created=? WHERE rowid IN (SELECT rowid FROM comments WHERE owner='b' ORDER BY rowid LIMIT 1)").bind(twoDaysAgo()).run();
+  assert.equal(count("SELECT COUNT(*) AS n FROM comments WHERE owner='"+ownerOf("b")+"'"), 20);
+  DB.prepare("UPDATE comments SET created=? WHERE rowid IN (SELECT rowid FROM comments WHERE owner='"+ownerOf("b")+"' ORDER BY rowid LIMIT 1)").bind(twoDaysAgo()).run();
   assert.equal((await say("b", "c-21")).status, 200);
   assert.equal((await say("b", "c-22")).status, 429);
 });

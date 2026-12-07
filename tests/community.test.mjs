@@ -4,6 +4,7 @@ import {localDatabase} from "../scripts/local-database.mjs";
 import worker from "../dist/server/index.js";
 import {cheaperCount} from "../public/price-plot.js";
 import {spread} from "../public/data.js";
+import {deviceKey, ownerOf} from "./device.mjs";
 
 const origin = "https://pricewitness.test";
 const quote = {cents: 8000, context: "Signed out, including fees", seen: "2026-01-01"};
@@ -14,14 +15,14 @@ function fixture(t) {
   t.after(() => DB.close());
   const call = async function(owner, body, from = origin, params = {}) {
     const headers = {"content-type":"application/json", origin:from};
-    if (owner) headers["oai-authenticated-user-id"] = owner;
+    if (owner) headers["x-pw-device"] = deviceKey(owner);
     const req = new Request(origin + "/api/community?" + new URLSearchParams(params), {headers, method:body ? "POST" : "GET", body:body ? JSON.stringify(body) : undefined});
     const response = await worker.fetch(req, {DB});
     return {status:response.status, ...await response.json()};
   };
   // A shopper past their first week (lower limits apply before that): an app connected 8 days ago and since disconnected.
   call.settle = owner => DB.prepare("INSERT OR IGNORE INTO price_feeds(id,owner,spec,context,token_hash,created) VALUES(?,?,'{}','',NULL,?)")
-    .bind("settled-"+owner, owner, new Date(Date.now()-8*86400000).toISOString()).run();
+    .bind("settled-"+owner, ownerOf(owner), new Date(Date.now()-8*86400000).toISOString()).run();
   return call;
 }
 
@@ -129,7 +130,7 @@ test("invalid prices, malformed dates, unsigned writes, foreign origins, and add
   assert.equal((await call("one",{...input,thread:"example-headphones"})).status,400);
   const feed=await call("");
   assert.ok(feed.threads.length && feed.threads.every(t=>t.examples));
-  assert.equal(feed.signedIn,false);
+  assert.equal(feed.signedIn,true);
 });
 
 test("private comparisons respect ties and only promise counts supported by the bin",()=>{

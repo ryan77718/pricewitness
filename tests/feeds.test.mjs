@@ -4,6 +4,7 @@ import {markets} from "../public/markets.js";
 import {sharedDraft} from "../public/share-draft.js";
 import worker from "../dist/server/index.js";
 import {localDatabase} from "../scripts/local-database.mjs";
+import {deviceKey, ownerOf} from "./device.mjs";
 
 test("phone shares create a private price draft and discard paths, addresses and order numbers",async()=>{
   async function share(input) {
@@ -79,7 +80,7 @@ function setup(t) {
   t.after(()=>DB.close());
   async function call(path,{owner,token,body,from}={}) {
     const headers=new Headers({"Content-Type":"application/json"});
-    if(owner)headers.set("oai-authenticated-user-id",owner);
+    if(owner)headers.set("x-pw-device",deviceKey(owner));
     if(token)headers.set("Authorization","Bearer "+token);
     if(from)headers.set("Origin",from);
     const req=new Request(origin+path,{method:body?"POST":"GET",headers,body:body?JSON.stringify(body):undefined});
@@ -89,7 +90,7 @@ function setup(t) {
   // These tests connect many apps per shopper, more than a shopper's first week allows (guard.test.mjs covers that),
   // so each shopper here is past their first week: an app connected 8 days ago and since disconnected.
   const settle=owner=>DB.prepare("INSERT OR IGNORE INTO price_feeds(id,owner,spec,context,token_hash,created) VALUES(?,?,'{}','',NULL,?)")
-    .bind("settled-"+owner,owner,new Date(Date.now()-8*86400000).toISOString()).run();
+    .bind("settled-"+owner,ownerOf(owner),new Date(Date.now()-8*86400000).toISOString()).run();
   const connect=(owner,spec=ride,context="No promotion")=>{settle(owner);return call("/api/feeds",{owner,body:{action:"connect",spec,context}})};
   const get=id=>call("/api/community?mode=item&id="+id);
   const send=(token,event)=>call("/api/price-events",{token,body:event});

@@ -28,11 +28,26 @@ Drag the price marker or type a price to compare it with the middle price and se
 
 ## Run locally
 
-On Windows with Node.js 24 or later, double-click `Start-PriceWitness.cmd` to launch the site. From this directory, run `npm start` and open [PriceWitness](http://127.0.0.1:4387/). There are no packages to install. The loopback preview uses one development identity and persists contributions to `.sites-runtime/preview.sqlite`.
+On Windows with Node.js 24 or later, double-click `Start-PriceWitness.cmd` to launch the site. From this directory, run `npm start` and open [PriceWitness](http://127.0.0.1:4387/). There are no packages to install. As on the hosted site, the browser makes its own private device code the first time it adds something (`public/device.js`); contributions persist to `.sites-runtime/preview.sqlite`. The person check is off locally.
 
 ## Build and check
 
-Run `npm run build` followed by `npm test`. The running local preview picks up the rebuilt Worker on the next request. Tests use an isolated in-memory database. The build creates an ES module Worker under `dist/server` and copies the D1 migrations into the deployment artifact. Hosted writes require the site identity supplied by the hosting platform. Bind D1 as `DB` and apply the tracked migrations on deployment.
+Run `npm run build` followed by `npm test`. The running local preview picks up the rebuilt Worker on the next request. Tests use an isolated in-memory database. The build creates an ES module Worker under `dist/server`, and copies the pages and reading files to `dist/static` to be served as plain files.
+
+## Hosting on Cloudflare
+
+`wrangler.jsonc` holds the settings: one Worker (`dist/server/index.js`) for the server, the pages served as plain files from `dist/static` (they don't run the Worker, so page views don't count toward the daily request limit), and a D1 database bound as `DB` with the migrations in `drizzle`. The free Workers plan is enough for a pilot.
+
+A new device passes Cloudflare's person check (Turnstile) once, before its first contribution. The site asks for it with a `428` answer and the browser loads Turnstile only then. `REQUIRE_BOT_CHECK` is `yes` in `wrangler.jsonc`; until `TURNSTILE_SITE_KEY` is filled in and `TURNSTILE_SECRET` is saved as a secret, adding stays paused rather than unchecked.
+
+First deployment, with Cloudflare's command-line tool (`npx wrangler`):
+
+1. `npx wrangler login`, then `npx wrangler d1 create pricewitness`, and put the database id in `wrangler.jsonc`.
+2. `npx wrangler d1 migrations apply pricewitness --remote`.
+3. Create a Turnstile widget for the site's address in the Cloudflare dashboard. Put its site key in `wrangler.jsonc` and save its secret key with `npx wrangler secret put TURNSTILE_SECRET`.
+4. `npx wrangler deploy`. To keep a test copy private, put a Cloudflare Access login in front of its address.
+
+Apply new migrations (step 2) before deploying code that needs them.
 
 ## Comparison model
 
@@ -48,7 +63,7 @@ All observations use USD. Travel forms use storefront country, airports or prope
 
 A comparison matches the retailer, item, variant or itinerary, category, and currency. The price gap equals (highest minus lowest) divided by lowest. The app shows a monetary difference when the lowest price is zero. Account context and fees are supplied by the contributor. Examples are labeled and cannot be mixed with real price sightings.
 
-The application stores a site-specific identity for ownership and private saves. Public rows show the contributor's chosen alias. It does not request retailer credentials or use external analytics scripts.
+There are no accounts. The first time a browser adds a price, saves an item, comments or connects an app, it makes a private random code and keeps it on the device (`public/device.js`). It sends the code as `X-PW-Device`; the server stores only its SHA-256 fingerprint, which links a shopper to their own prices and private saves (`shopperId` in `worker/api.js`). Public rows show the contributor's chosen alias. It does not request retailer credentials or use external analytics scripts.
 
 ### Evidence, privacy and price checks
 
@@ -62,13 +77,13 @@ To stamp a completed day's list with two RFC 3161 timestamp services, run `node 
 
 ### Keeping the data honest
 
-One person can add up to 100 prices and post up to 20 comments in any 24 hours (connected apps are not counted toward the price limit), and have up to 30 apps connected. In a shopper's first 7 days the limits are 20 prices, 5 comments and 3 apps; their prices still show right away. The first week is worked out from the shopper's own records each time (`isNewShopper` in `worker/api.js`), so nothing new is stored, and every rule works on the one id `shopperId` returns, whatever sign-in the site ends up using. A screenshot or page fingerprint is never checked by the site, so it adds nothing to how sure an answer is; a fingerprint another shopper sent first marks the new price as a copy, listed at level 0 and not counted as another shopper (`proofLevel` in `worker/evidence.js`, `copiedSQL` in `worker/read.js`). A price more than 3 times the middle price, or under a third of it, is labelled "Far from the other prices" once a comparison has 4 prices. It still shows on the chart and in the list, but the gap, the "$X apart" headline and the private price check's usual range leave it out (`farFromMiddle` in `public/data.js`, applied by `worker/read.js`; the answer says how many were left out). Anyone signed in can report someone else's comment once, and a comment reported by 3 different people is hidden from everyone but its author. The methods page explains these under "Keeping the data honest" and "Evidence levels".
+One person can add up to 100 prices and post up to 20 comments in any 24 hours (connected apps are not counted toward the price limit), and have up to 30 apps connected. In a shopper's first 7 days the limits are 20 prices, 5 comments and 3 apps; their prices still show right away. The first week is worked out from the shopper's own records each time (`isNewShopper` in `worker/api.js`), so nothing new is stored, and every rule works on the one id `shopperId` returns: the fingerprint of the device's private code. A screenshot or page fingerprint is never checked by the site, so it adds nothing to how sure an answer is; a fingerprint another shopper sent first marks the new price as a copy, listed at level 0 and not counted as another shopper (`proofLevel` in `worker/evidence.js`, `copiedSQL` in `worker/read.js`). A price more than 3 times the middle price, or under a third of it, is labelled "Far from the other prices" once a comparison has 4 prices. It still shows on the chart and in the list, but the gap, the "$X apart" headline and the private price check's usual range leave it out (`farFromMiddle` in `public/data.js`, applied by `worker/read.js`; the answer says how many were left out). Each device can report someone else's comment once, and a comment reported from 3 different devices is hidden from everyone but its author. The methods page explains these under "Keeping the data honest" and "Evidence levels".
 
 A price check code (for example `clt-grocery-1`) groups reports from one organized test into their own comparisons, with no clock windows. Volunteers can open `/?test=clt-grocery-1` to have the code filled in. Connected feeds take the code when they are created.
 
 ## Status
 
-PriceWitness is an early prototype. It runs locally and has no public users yet. Sign-in currently relies on the identity supplied by the hosting platform, and the browser companion is loaded as an unpacked extension. Expect things to change.
+PriceWitness is an early prototype. It runs locally and has no public users yet; the Cloudflare settings are ready but nothing has been deployed. The browser companion is loaded as an unpacked extension. Expect things to change.
 
 ## Contact
 

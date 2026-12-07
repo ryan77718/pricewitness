@@ -130,8 +130,10 @@ async function feedApi(request,env,path) {
       if(method==="GET") return json({id:feed.id,spec,context:feed.context,campaign:feed.campaign||"",domain:markets[spec.provider].domain,basis:markets[spec.provider].basis,market:marketLabel(spec)});
       return json(await recordLocalPrice(db,feed.owner,spec,feed.context,await feedBody(request),feed));
     }
-    const owner=shopperId(request);
-    if(!owner) throw new InputError("Sign in to manage price feeds.",401);
+    const owner=await shopperId(request);
+    // A browser that has never added anything has no private code yet, so it has no connected apps.
+    if(!owner && method==="GET") return json({feeds:[]});
+    if(!owner) throw noCode();
     if(method==="GET") {
       const rows=await allRows(db.prepare("SELECT id,spec,context,campaign,created,last_received FROM price_feeds WHERE owner=? AND token_hash IS NOT NULL ORDER BY created DESC").bind(owner));
       return json({feeds:rows.map(row=>({...row,spec:JSON.parse(row.spec)}))});
@@ -139,6 +141,7 @@ async function feedApi(request,env,path) {
     const origin=request.headers.get("origin");
     if (origin && origin!==new URL(request.url).origin) throw new InputError("Invalid request origin.",403);
     const data=await feedBody(request);
+    const held=await personCheck(request,env,owner);if(held)return held;
     if(data.action==="disconnect") {
       await db.prepare("UPDATE price_feeds SET token_hash=NULL WHERE id=? AND owner=?").bind(identifier(data.id),owner).run();
       return json({});

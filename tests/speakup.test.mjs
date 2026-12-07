@@ -2,13 +2,14 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import worker from "../dist/server/index.js";
 import {localDatabase} from "../scripts/local-database.mjs";
+import {deviceKey, ownerOf} from "./device.mjs";
 
 function fixture(t) {
   const DB = localDatabase(":memory:");
   t.after(() => DB.close());
   return async function call(owner, body, params = {}) {
     const headers = {"content-type":"application/json", origin:"https://pricewitness.test"};
-    if (owner) headers["oai-authenticated-user-id"] = owner;
+    if (owner) headers["x-pw-device"] = deviceKey(owner);
     const req = new Request("https://pricewitness.test/api/community?" + new URLSearchParams(params), {headers, method:body ? "POST" : "GET", body:body ? JSON.stringify(body) : undefined});
     const response = await worker.fetch(req, {DB});
     return {status:response.status, ...await response.json()};
@@ -55,7 +56,7 @@ test("what happened: each person has one answer, and a newer one replaces it", a
   assert.deepEqual([item.speakup.refund, item.speakup.waiting], [0, 0]);
 });
 
-test("speaking up needs a signed-in shopper, a real comparison and a known kind", async t => {
+test("speaking up needs a device code, a real comparison and a known kind", async t => {
   const call = fixture(t);
   const {thread} = await call("a", quote("a1", 399));
   assert.equal((await call("", {action:"speak", thread, kind:"filed"})).status, 401);

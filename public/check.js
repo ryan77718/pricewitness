@@ -8,10 +8,11 @@ import {answerFor,answerWords,sureness,ordinaryReasons,recheckKinds,pairWords,re
 import {problemFor,moneyBack,onTheRecord,rightsFor,captions,cardLines} from "./speak.js";
 import {drawCard,cardBlob,shareCard} from "./share-card.js";
 import {readScreen,priceChoices,productCode,noticeWords} from "./read-text.js";
+import {send,hasCode} from "./device.js";
 
 const STATE_KEY = "pricewitness-state";          // The shopper's state, remembered on this device only.
 const FOLLOW_KEY = "pricewitness-follow-ups";     // Comparisons the shopper spoke up about, to ask later what happened. This device only.
-const PENDING_KEY = "pricewitness-pending-check"; // A check waiting for sign-in, kept for this tab only.
+const PENDING_KEY = "pricewitness-pending-check"; // A check to reopen if the page reloads, kept for this tab only.
 function remembered(key){try{return localStorage.getItem(key)||""}catch{return ""}}
 function remember(key,value){try{value?localStorage.setItem(key,value):localStorage.removeItem(key)}catch{}}
 function guessDevice() {
@@ -206,14 +207,13 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     show("Was I charged fairly?",'<p role="status" class="muted">Getting what other people saw…</p>',"answer");
     const waiting = dialog.querySelector(".modal-body > p");
     let stats;
-    let signedIn = false;
-    try {({answer:stats, signedIn} = await request({mode:"answer",id}));}
+    try {({answer:stats} = await request({mode:"answer",id}));}
     catch (error) {
       if (stamp === generation && live(waiting)) show("Check unavailable",'<p>' + h(error.message) + '</p><button type="button" class="small-btn" data-check="find">Look up something else</button>',"answer");
       return;
     }
     if (stamp !== generation || !live(waiting)) return;
-    current = {stats, signedIn, act:null, captionAt:0, did:{}, cents:options.cents ?? null, seenAt:options.seenAt ? new Date(options.seenAt) : new Date(),
+    current = {stats, act:null, captionAt:0, did:{}, cents:options.cents ?? null, seenAt:options.seenAt ? new Date(options.seenAt) : new Date(),
       source:options.source || "", taps:{}, device:guessDevice(), surface:sourceSurface[options.source] || "", evidence:options.evidence || {},
       // What was read goes with the price only while the price is one the reader saw. From a picture read here it is
       // included unless the shopper unticks it; from a link (the browser helper) only if they tick it.
@@ -383,7 +383,7 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
   }
   async function add(button,pair) {
     const c = current, {stats} = c;
-    // Keep the check in this tab so it comes back after signing in.
+    // Keep the check in this tab so it comes back if the page reloads before the price is added.
     try {sessionStorage.setItem(PENDING_KEY,JSON.stringify({id:stats.id,cents:c.cents,seenAt:c.seenAt.toISOString(),source:c.source,evidence:c.evidence}))} catch {}
     if (!requireAccess()) return;
     try {sessionStorage.removeItem(PENDING_KEY)} catch {}
@@ -398,7 +398,7 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     try {
       if (stats.offer_spec) {
         for (const [i,p] of prices.entries()) {
-          const response = await fetch("/api/feeds",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"publish",
+          const response = await send("/api/feeds",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"publish",
             spec:JSON.parse(stats.offer_spec),context:"",campaign:stats.campaign,eventId:c.addKey + "-" + i,cents:p.cents,observedAt:p.at.toISOString(),
             conditions:p.conditions,shopperState:c.state,...(p.evidence || {})})});
           const body = await response.json().catch(() => ({}));
@@ -461,7 +461,12 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     <button type="button" class="small-btn" data-check="copy" data-target="${id}">${icon("link",14)}${h(label)}</button>`;
   function didButton(kind, label) {
     if (current.stats.examples) return "";
-    if (current.did[kind]) return `<p class="did-note" role="status" tabindex="-1">${icon("check",14)} Thank you. ${current.signedIn ? "It's counted. Totals show once 3 people have done the same." : "Sign in next time to have it counted."}</p>`;
+    const did = current.did[kind];
+    if (did) return `<p class="did-note" role="status" tabindex="-1">${icon("check",14)} Thank you.${{
+      counted:" It's counted. Totals show once 3 people have done the same.",
+      sending:"",
+      "no-code":" Taps like this are counted once this device has added a price.",
+      failed:" It couldn't be counted just now."}[did]}</p>`;
     return `<button type="button" class="small-btn" data-check="did" data-kind="${kind}">${h(label)}</button>`;
   }
   function actPanel(kind) {
@@ -522,12 +527,17 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
   }
   async function recordDid(kind) {
     const c = current;
-    c.did[kind] = true;
-    // The follow-up question can only be counted for someone signed in, so it's only kept for them.
-    if (c.signedIn) rememberFollowUp(c.stats);
-    if (c.signedIn) {
-      // Counted in the totals: only that this person did it, never what they wrote or where.
-      request(null,{action:"speak",thread:c.stats.id,kind}).catch(() => {});
+    // Counted in the totals: only that this device did it, never what they wrote or where. A device that hasn't
+    // added anything has no code yet, and a tap alone never makes one or brings up the person check.
+    if (!hasCode()) c.did[kind] = "no-code";
+    else {
+      c.did[kind] = "sending";
+      if (current === c) renderAct();
+      const response = await send("/api/community", {check:false, method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:"speak",thread:c.stats.id,kind})}).catch(() => null);
+      c.did[kind] = response?.ok ? "counted" : "failed";
+      // The follow-up question is kept only when the tap was counted, since its answer is counted the same way.
+      if (response?.ok) rememberFollowUp(c.stats);
     }
     if (current === c) renderAct();
   }
@@ -699,7 +709,7 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     if (line) line.innerHTML = facts();
   });
 
-  // After signing in, the check the shopper started comes back with their price.
+  // After a reload, the check the shopper started comes back with their price.
   function resumePending(id) {
     try {
       const saved = JSON.parse(sessionStorage.getItem(PENDING_KEY) || "null");

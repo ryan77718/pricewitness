@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import worker from "../dist/server/index.js";
 import {localDatabase} from "../scripts/local-database.mjs";
 import {answerFor,answerWords,sureness,usualRange,whenPhrase,readLink,readWhat,searchPlan,pairWords,readMoney,ordinaryReasons} from "../public/answer.js";
+import {deviceKey, ownerOf} from "./device.mjs";
 
 const usd = cents => "$" + (cents / 100).toFixed(cents % 100 ? 2 : 0);
 const stats = extra => ({category:"Rides", n:5, people:5, low:2800, p10:2800, median:2950, p90:3100, high:3100, proof:0,
@@ -95,7 +96,7 @@ function fixture(t) {
   t.after(() => DB.close());
   return async function call(path, owner, body, params = {}) {
     const headers = {"content-type":"application/json", origin:"https://pricewitness.test"};
-    if (owner) headers["oai-authenticated-user-id"] = owner;
+    if (owner) headers["x-pw-device"] = deviceKey(owner);
     const req = new Request("https://pricewitness.test" + path + "?" + new URLSearchParams(params), {headers, method:body ? "POST" : "GET", body:body ? JSON.stringify(body) : undefined});
     const response = await worker.fetch(req, {DB});
     return {status:response.status, ...await response.json()};

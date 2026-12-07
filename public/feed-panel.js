@@ -1,12 +1,13 @@
 import {markets,marketLabel,usesOrigin,usesDestination,needsBranch} from "./markets.js";
 import {evidenceFields,readEvidence} from "./evidence-form.js";
+import {send,read} from "./device.js";
 
 function currentTest(){try{return sessionStorage.getItem("pricewitness-test")||""}catch{return ""}}
 
 export function createFeedPanel({dialog,show,field,button,h,requireAccess,openResult}) {
   let generation=0;
   async function api(data) {
-    const response=await fetch("/api/feeds",data ? {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)} : {cache:"no-store"});
+    const response=data ? await send("/api/feeds",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)}) : await read("/api/feeds",{cache:"no-store"});
     const body=await response.json();
     if (!response.ok) throw Error(body.error||"Could not reach the feed.");
     return body;

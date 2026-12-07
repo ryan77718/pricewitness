@@ -1,0 +1,22 @@
+// Cloudflare settings for the hosted site: one Worker for the server, plain files for the pages, D1 for the data.
+// How to set it up and deploy: README.md, "Hosting on Cloudflare".
+{
+  "name": "pricewitness",
+  "main": "dist/server/index.js",
+  "compatibility_date": "2026-12-01",
+  "build": {"command": "node scripts/build.mjs"},
+  // Pages, scripts and the reading files, served without running the Worker. Anything not found here goes to the Worker.
+  "assets": {"directory": "dist/static", "binding": "ASSETS"},
+  "d1_databases": [
+    // database_id comes from `npx wrangler d1 create pricewitness`.
+    {"binding": "DB", "database_name": "pricewitness", "database_id": "REPLACE_WITH_DATABASE_ID", "migrations_dir": "drizzle"}
+  ],
+  "vars": {
+    // A new device passes Cloudflare's person check before its first contribution. Adding stays paused (never
+    // unchecked) until TURNSTILE_SITE_KEY is filled in here and TURNSTILE_SECRET is saved as a secret.
+    "REQUIRE_BOT_CHECK": "yes",
+    "TURNSTILE_SITE_KEY": ""
+  },
+  "workers_dev": true,
+  "preview_urls": false
+}

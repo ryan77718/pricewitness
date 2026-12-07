@@ -9,10 +9,55 @@ function field(value,max,label,optional=false){
   return value.trim();
 }
 function identifier(value){if(typeof value!=="string" || !/^[a-zA-Z0-9-]{1,100}$/.test(value))throw new InputError("Invalid record.");return value}
-// The one place the site learns who is signed in. Today the host supplies an authenticated id. Another sign-in,
-// or a private code kept on the shopper's device, would change only this function: every limit and count below
-// works on the plain id it returns ("" when no one is signed in).
-export function shopperId(request){return request.headers.get("oai-authenticated-user-id")||""}
+// The one place the site learns who is adding something. There is no account: the shopper's browser makes a private
+// random code the first time they add something and keeps it (public/device.js), sending it as X-PW-Device.
+// Only a fingerprint of the code is stored, so the database never holds the code itself. Every limit and count
+// below works on the plain id this returns ("" when the browser sent no valid code).
+const DEVICE_CODE=/^[A-Za-z0-9_-]{43}$/;
+export async function shopperId(request){
+  const code=request.headers.get("x-pw-device")||"";
+  if(!DEVICE_CODE.test(code))return "";
+  const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("pricewitness-device:"+code)));
+  return Array.from(bytes,n=>n.toString(16).padStart(2,"0")).join("");
+}
+const noCode=()=>new InputError("Your browser didn't send its private code. Allow this site to save data on your device, then try again.",401);
+// A brand-new device passes Cloudflare's person check (Turnstile) once, before its first price, comment, vote,
+// report or connected app; after that its own records show it has been here, so nothing new is stored about anyone.
+// The hosted site (which has its ASSETS binding) has it on unless REQUIRE_BOT_CHECK is "no", so a missing or
+// misspelt setting never turns it off there. The local preview and the tests have it off unless they ask for it.
+// Returns null to go ahead, or the response to send instead.
+async function isKnownDevice(db,owner){
+  const {known}=await db.prepare(`SELECT EXISTS(SELECT 1 FROM observations WHERE owner=?) OR EXISTS(SELECT 1 FROM comments WHERE owner=?)
+    OR EXISTS(SELECT 1 FROM reactions WHERE owner=?) OR EXISTS(SELECT 1 FROM price_feeds WHERE owner=?)
+    OR EXISTS(SELECT 1 FROM comment_reports WHERE owner=?) AS known`).bind(owner,owner,owner,owner,owner).first();
+  return !!known;
+}
+export const personCheckRequired=env=>env.REQUIRE_BOT_CHECK?env.REQUIRE_BOT_CHECK!=="no":!!env.ASSETS;
+// The check is tied to the device's own code: the page passes this tag to Cloudflare (public/device.js), and the
+// answer must carry it back, so one passed check can't be spent on a different code. Cloudflare sees only the tag.
+export async function checkTag(code){
+  const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("turnstile:"+code)));
+  return Array.from(bytes.slice(0,16),n=>n.toString(16).padStart(2,"0")).join("");
+}
+// Cloudflare's published test keys (for trying the check locally) answer with a stand-in tag and address.
+const TEST_SECRET=/^[123]x0{31}AA$/;
+export async function personCheck(request,env,owner){
+  if(!personCheckRequired(env))return null;
+  // Switched on but not set up: refuse rather than let anything through unchecked.
+  if(!env.TURNSTILE_SECRET||!env.TURNSTILE_SITE_KEY)return json({error:"Adding prices is paused while the site is being set up. Please try again later."},503);
+  if(await isKnownDevice(env.DB,owner))return null;
+  const ask=error=>json({error,check:"turnstile",siteKey:env.TURNSTILE_SITE_KEY},428);
+  const token=request.headers.get("x-pw-check")||"";
+  if(!token||token.length>2048)return ask("Please finish the quick person check first.");
+  let passed=false;
+  try{
+    const form=new FormData();form.append("secret",env.TURNSTILE_SECRET);form.append("response",token);
+    const answer=await (await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify",{method:"POST",body:form})).json();
+    passed=answer.success===true&&(TEST_SECRET.test(env.TURNSTILE_SECRET)||
+      (answer.cdata===await checkTag(request.headers.get("x-pw-device")||"")&&answer.hostname===new URL(request.url).hostname));
+  }catch{}
+  return passed?null:ask("The person check didn't go through. Please try again.");
+}
 // Daily limits per signed-in person, over the last 24 hours. public/methods.html quotes these numbers.
 // Prices from a connected app (posted with its connection code) are not limited and do not count.
 export const PRICE_LIMIT_PER_DAY=100, COMMENT_LIMIT_PER_DAY=20, FEED_LIMIT=30;
@@ -132,17 +177,18 @@ async function write(db,owner,b){
   await db.batch(batch);return {thread:t};
 }
 export async function communityApi(request,env){
-  const owner=shopperId(request);
   try{
+    const owner=await shopperId(request);
     if(request.method==="GET")return json(await communityRead(env.DB,owner,request.url));
     if(request.method!=="POST")return json({error:"Method unavailable."},405);
-    if(!owner)return json({error:"Sign in to contribute."},401);
+    if(!owner)throw noCode();
     const origin=request.headers.get("origin");
     if(origin && origin!==new URL(request.url).origin)return json({error:"Request origin could not be verified."},403);
     if(!request.headers.get("content-type")?.includes("application/json"))return json({error:"JSON required."},415);
     const raw=await request.text();if(raw.length>8192)return json({error:"This entry is too long."},413);
     let b;try{b=JSON.parse(raw)}catch{return json({error:"Invalid request."},400)}
     if(!b||Array.isArray(b)||typeof b!=="object")return json({error:"Invalid request."},400);
+    const held=await personCheck(request,env,owner);if(held)return held;
     return json(await write(env.DB,owner,b));
   }catch(e){if(e instanceof InputError)return json({error:e.message},e.status);console.error("Community request failed",e?.name);return json({error:"The community feed is temporarily unavailable. Please try again."},503)}
 }

@@ -99,7 +99,8 @@ async function readBoard(db,owner,params) {
   const pageStart=offset-realStart;
   const threads=[...real.map(asSummary),...matching].sort(rank).slice(pageStart,pageStart+BOARD_SIZE);
   const total=liveCount.n+matching.length;
-  return {threads,total,exampleCount:matching.length,next:offset+threads.length<total?offset+threads.length:null,signedIn:!!owner};
+  // signedIn is always true: anyone can add a price, with no account (see shopperId in api.js).
+  return {threads,total,exampleCount:matching.length,next:offset+threads.length<total?offset+threads.length:null,signedIn:true};
 }
 function sampleDistribution(t) {
   const values=t.quotes.map(q=>q.cents).sort((a,b)=>a-b);
@@ -276,7 +277,7 @@ async function readAnswer(db, owner, id) {
 }
 async function communityRead(db,owner,url) {
   const p=new URL(url).searchParams, mode=p.get("mode");
-  if(mode==="answer") return {answer:await readAnswer(db,owner,identifier(p.get("id"))),signedIn:!!owner};
+  if(mode==="answer") return {answer:await readAnswer(db,owner,identifier(p.get("id"))),signedIn:true};
   if(mode==="featured") {
     const live = await allRows(db.prepare(`SELECT t.id,t.title FROM threads t WHERE EXISTS
       (SELECT 1 FROM observations o WHERE o.thread=t.id LIMIT 1 OFFSET 1)
@@ -290,7 +291,7 @@ async function communityRead(db,owner,url) {
     return {item:await readItem(db,owner,selected.id,false),choices};
   }
   if(mode==="board") return readBoard(db,owner,p);
-  if(mode==="item") return {item:await readItem(db,owner,identifier(p.get("id"))),signedIn:!!owner};
+  if(mode==="item") return {item:await readItem(db,owner,identifier(p.get("id"))),signedIn:true};
   if(mode==="sightings"||mode==="comments") {
     const id=identifier(p.get("id"));
     return getRecordPage(db,owner,id,mode,pageNumber(p.get("offset")),examples.find(e=>e.id===id),mode==="sightings"?requestedBand(p):null);

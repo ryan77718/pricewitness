@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {localDatabase} from "../scripts/local-database.mjs";
 import worker from "../dist/server/index.js";
+import {deviceKey, ownerOf} from "./device.mjs";
 
 const origin = "https://pricewitness.test";
 const sha256 = text => createHash("sha256").update(text).digest("hex");
@@ -19,7 +20,7 @@ function setup(t) {
   t.after(() => DB.close());
   async function call(path, {owner, token, body} = {}) {
     const headers = new Headers({"Content-Type":"application/json"});
-    if (owner) headers.set("oai-authenticated-user-id", owner);
+    if (owner) headers.set("x-pw-device", deviceKey(owner));
     if (token) headers.set("Authorization", "Bearer " + token);
     const response = await worker.fetch(new Request(origin + path, {method:body ? "POST" : "GET", headers, body:body ? JSON.stringify(body) : undefined}), {DB});
     const text = await response.text();
