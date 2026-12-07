@@ -1,4 +1,4 @@
-import {noticeOptions,noticeBadges,setupQuestions,shopperStates,evidenceTierLabels,optionLabel} from "./evidence.js";
+import {noticeOptions,noticeBadges,setupQuestions,shopperStates,evidenceTierLabels,copiedProofLabel,optionLabel} from "./evidence.js";
 
 const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const choice = (label, name, options, empty) => '<label class="field">' + escape(label) + '<select name="' + name + '">' +
@@ -57,7 +57,8 @@ export function evidenceBadges(x, formatPrice) {
   if (x.shopper_state) parts.push(x.shopper_state);
   const facts = parts.length ? '<span class="evidence-facts">' + parts.map(escape).join(" · ") + '</span>' : "";
   const wording = x.notice_text ? '<q class="notice-quote">' + escape(x.notice_text) + '</q>' : "";
-  const tier = x.tier != null ? '<span class="tier-chip tier-' + Number(x.tier) + '">' + escape(evidenceTierLabels[x.tier] || "") + '</span>' : "";
+  const tierLabel = x.proof_copied ? copiedProofLabel : evidenceTierLabels[x.tier] || "";
+  const tier = x.tier != null ? '<span class="tier-chip tier-' + Number(x.tier) + '">' + escape(tierLabel) + '</span>' : "";
   const test = x.campaign ? '<span class="tier-chip">Price check ' + escape(x.campaign) + '</span>' : "";
   const print = x.record_hash ? '<code class="fingerprint" title="Record fingerprint ' + escape(x.record_hash) + '">' + escape(x.record_hash.slice(0, 12)) + '</code>' : "";
   return facts || wording || tier || print ? '<span class="evidence-line">' + tier + test + facts + wording + print + '</span>' : "";

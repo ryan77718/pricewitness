@@ -36,15 +36,18 @@ test("the answer says what people saw, in plain words, and never why", () => {
   assert.ok(ordinaryReasons("Rides").length >= 3 && ordinaryReasons("Unknown").length >= 3);
 });
 
-test("how sure: people, timing and proof add up to strong, some or weak", () => {
+test("how sure: people and timing add up to strong, some or weak; fingerprints the site can't check add nothing", () => {
   assert.equal(sureness(stats({people:2})), null);
   assert.equal(sureness(stats({people:12, n:12, spanHours:1})).level, "strong");
   assert.equal(sureness(stats({people:3, n:3, spanHours:0})).level, "some");
   const weak = sureness(stats({people:3, n:3, spanHours:null, timed:false, spanDays:9}));
   assert.equal(weak.level, "weak");
-  assert.equal(weak.why, "3 people, spread over 9 days, none with a screenshot.");
-  assert.equal(sureness(stats({people:6, n:6, spanHours:40, proof:2})).level, "some");
-  assert.equal(sureness(stats({people:4, n:4, spanHours:5})).why, "4 people, all within 6 hours, none with a screenshot.");
+  assert.equal(weak.why, "3 people, spread over 9 days.");
+  assert.equal(sureness(stats({people:4, n:4, spanHours:5})).why, "4 people, all within 6 hours.");
+  // Every price sent with a screenshot fingerprint: still the same level and the same words.
+  for (const extra of [{people:6, n:6, spanHours:40}, {people:12, n:12, spanHours:null, timed:false, spanDays:1}])
+    assert.deepEqual(sureness(stats({...extra, proof:extra.n})), sureness(stats({...extra, proof:0})));
+  assert.equal(sureness(stats({people:6, n:6, spanHours:40, proof:6})).level, "weak");
 });
 
 test("links, shared text and typed words become a store, an item number, item words and a price", () => {

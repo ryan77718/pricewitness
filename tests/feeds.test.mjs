@@ -86,7 +86,11 @@ function setup(t) {
     const response=await worker.fetch(req,{DB});
     return {status:response.status,...await response.json()};
   }
-  const connect=(owner,spec=ride,context="No promotion")=>call("/api/feeds",{owner,body:{action:"connect",spec,context}});
+  // These tests connect many apps per shopper, more than a shopper's first week allows (guard.test.mjs covers that),
+  // so each shopper here is past their first week: an app connected 8 days ago and since disconnected.
+  const settle=owner=>DB.prepare("INSERT OR IGNORE INTO price_feeds(id,owner,spec,context,token_hash,created) VALUES(?,?,'{}','',NULL,?)")
+    .bind("settled-"+owner,owner,new Date(Date.now()-8*86400000).toISOString()).run();
+  const connect=(owner,spec=ride,context="No promotion")=>{settle(owner);return call("/api/feeds",{owner,body:{action:"connect",spec,context}})};
   const get=id=>call("/api/community?mode=item&id="+id);
   const send=(token,event)=>call("/api/price-events",{token,body:event});
   // Fixed points inside the previous complete half-hour window, safe at midnight and at test start.

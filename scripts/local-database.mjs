@@ -40,6 +40,8 @@ export function localDatabase(path) {
       throw error;
     }
   }
+  // Safe to run every time: it only adds an index if it is missing.
+  connection.exec(readFileSync(new URL("../drizzle/0005_proof_index.sql", import.meta.url), "utf8"));
   class Statement {
     constructor(sql, params = []) {
       this.sql = sql;

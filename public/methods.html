@@ -73,6 +73,7 @@
       <li>Daily local offers (groceries, retail, broadband, subscriptions): the same offer in the last 7 days.</li>
       <li>An organized price check: every price in that check.</li>
     </ul>
+    <p>A price sent with a proof fingerprint that another shopper sent first is left out, so one sighting isn't counted twice (see <a href="#tiers">Evidence levels</a>).</p>
     <p><strong>The usual range.</strong> With 10 or more people, “most people” means the middle 80% of their prices: from the 10th to the 90th percentile. With fewer, the usual range runs from the lowest price to the highest.</p>
     <p><strong>Prices far from the others.</strong> Once 4 or more other people have checked, a price more than 3 times their middle price, or under a third of it, is left out before the usual range is worked out. It is the same rule the comparison's gap uses (see <a href="#honest">Keeping the data honest</a>). The answer says how many prices were left out, and only the prices kept count toward the 3 people an answer needs.</p>
     <table>
@@ -88,9 +89,8 @@
     <ul>
       <li>People: 10 or more other people, 2 points; 5 to 9, 1 point.</li>
       <li>Timing, by clock hour: all in the same or neighboring clock hours (so within 2 hours), 2 points; all within 24 clock hours, 1 point. When some prices only have a day: all on the same day, 1 point.</li>
-      <li>Proof: at least a third of the prices came with a screenshot fingerprint or page capture, 1 point.</li>
     </ul>
-    <p>4 or more points is <strong>strong</strong>, 2 or 3 is <strong>some</strong>, and 0 or 1 is <strong>weak</strong>. The answer always names the people, the timing and the proof behind the level. To protect other shoppers, the timing uses only the clock hour of each price, the same detail anyone can already see.</p>
+    <p>4 points is <strong>strong</strong>, 2 or 3 is <strong>some</strong>, and 0 or 1 is <strong>weak</strong>. The answer always names the people and the timing behind the level. To protect other shoppers, the timing uses only the clock hour of each price, the same detail anyone can already see. Screenshot and page fingerprints add no points: the site never sees the picture or page, so it can't tell a real fingerprint from a made-up one (see <a href="#tiers">Evidence levels</a>).</p>
     <p><strong>What the answer does not say.</strong> It describes what people saw. It never says why a company charged a price. Under every answer, a short list names ordinary reasons for a gap for that kind of purchase, such as member prices, fees, a different size or a different pickup spot.</p>
     <p><strong>Double-checks.</strong> A shopper can check the same thing again within minutes with one thing changed: signed out instead of signed in, or the website instead of the app. The pair is shown on the device. Adding it records both prices with the one thing that changed, so pairs can be counted later. Comparisons that keep one price per person in each time window (rides, delivery, hotels, flights and daily local offers) can't hold a pair, so there the pair is shown but not added.</p>
     <p><strong>One-tap “Add my price.”</strong> It adds the price with the time it was seen, and, if the shopper leaves them in, the device type, app or website, the two quick answers (signed in, member) and their state. All of these are shown before the tap and can be changed. The setup answers and state follow the usual privacy rules: totals only, once 3 people have reported.</p>
@@ -104,7 +104,7 @@
       <li><strong>Barcodes and shelf tags.</strong> A photo of a barcode is read by the browser's own barcode reader, or by the open-source zxing reader where the browser has none (as in Safari on iPhone). The barcode number finds the item; the price and any was-price on a shelf tag are read like a screenshot.</li>
       <li><strong>The browser helper.</strong> On a computer, the shopper clicks the helper on a store's page. Only then does it read the product details the store already publishes for search engines: name, item number or barcode number, price, crossed-out price, and on checkout pages the fees and total. It opens PriceWitness with what it read, after the # in the address, which browsers never send to a server. The page's address is not passed on.</li>
     </ul>
-    <p>The reading files are served from PriceWitness itself; no outside site is contacted. The item number, the item name from a store's page and the store name are used to find the item; amounts never are. The shopper sees everything that was read before checking. If they add their price, a fingerprint of the picture or page goes with it as proof (evidence level 1), and the picture or page capture stays on their device. What was read goes with the price only while the price is one that was read; if the shopper types a different price, it is left out. What arrives from the browser helper is added only if the shopper ticks it, because a web link could be made to look like the helper's.</p>
+    <p>The reading files are served from PriceWitness itself; no outside site is contacted. The item number, the item name from a store's page and the store name are used to find the item; amounts never are. The shopper sees everything that was read before checking. If they add their price, a fingerprint of the picture or page goes with it (evidence level 1, “proof kept, not checked”), and the picture or page capture stays on their device. What was read goes with the price only while the price is one that was read; if the shopper types a different price, it is left out. What arrives from the browser helper is added only if the shopper ticks it, because a web link could be made to look like the helper's.</p>
   </section>
 
   <section id="speak-up">
@@ -127,17 +127,18 @@
 
   <section id="tiers">
     <h2>Evidence levels</h2>
-    <p>Every sighting shows how much weight it can bear. The level is set by the site from how the report arrived, never by the shopper.</p>
+    <p>Every sighting shows its evidence level: how the report arrived and what came with it. The site sets the level, but a level is not a check that the price is true. PriceWitness never sees a screenshot, photo or page, only its fingerprint, so it can't tell a fingerprint made from a real screenshot from a made-up one. That is why levels 1 and 2 say “not checked”, and why a fingerprint adds nothing to <a href="#answer">how sure an answer is</a>. What a fingerprint does give is a way to check later: if the shopper shows the picture or page capture, its fingerprint can be recomputed and compared with the one sent with their price, which is sealed into the record fingerprint in <a href="#fingerprints">the daily list</a>.</p>
     <table>
       <thead><tr><th scope="col">Level</th><th scope="col">What it means</th></tr></thead>
       <tbody>
-        <tr><td>0 · Typed report</td><td>Entered by hand with no attached proof.</td></tr>
-        <tr><td>1 · Proof kept</td><td>The price came with a screenshot, a shelf-tag photo, or a store page read by the browser helper. The shopper's browser computed a fingerprint of it; only the fingerprint was sent. The shopper keeps the picture or the page capture.</td></tr>
-        <tr><td>2 · Page capture</td><td>Captured by the browser helper or a connected app at the moment of viewing, with a fingerprint of the page text around the price. The page text stays on the shopper's device.</td></tr>
+        <tr><td>0 · Typed in</td><td>Entered by hand with no attached proof, or sent with a fingerprint another shopper sent first (see below).</td></tr>
+        <tr><td>1 · Proof kept, not checked</td><td>The price came with a screenshot, a shelf-tag photo, or a store page read by the browser helper. The shopper's browser computed a fingerprint of it; only the fingerprint was sent. The shopper keeps the picture or the page capture; the site has not seen it.</td></tr>
+        <tr><td>2 · Page capture, not checked</td><td>Captured by the browser helper or a connected app at the moment of viewing, with a fingerprint of the page text around the price. The page text stays on the shopper's device; the site has not seen it.</td></tr>
         <tr><td>3 · Archived page <span class="planned">planned</span></td><td>Adds a full saved copy of the page and an independent archive capture.</td></tr>
         <tr><td>4 · Controlled test <span class="planned">planned</span></td><td>Part of a price check with a control pair and a roster of participants.</td></tr>
       </tbody>
     </table>
+    <p><strong>Copied proof.</strong> The one thing the site can check is whether another shopper sent the same fingerprint first. If so, the new price is a copy: it stays listed and in the price counts, marked “Same proof as another shopper's price”, at level 0. It doesn't count as another shopper, and the private price check leaves it out, so one sighting isn't counted twice. A shopper can reuse a fingerprint they sent first, since one receipt can show several prices.</p>
   </section>
 
   <section id="fingerprints">
@@ -160,7 +161,7 @@
       <li><strong>Never collected:</strong> names, email addresses, home addresses, loyalty or order numbers, merchant passwords, and internet (IP) addresses with reports. Screenshots and page text never leave the shopper's device; only fingerprints do.</li>
       <li><strong>Public on each sighting:</strong> the price and price breakdown, the notice answer and wording, the evidence level, the price check code, the shopper's chosen alias and the account conditions they typed. Other people see the hour a price was seen, not the minute.</li>
       <li><strong>Shown only as totals:</strong> setup answers (signed in, member, device, app or website, where the shopper was, seen before) and the shopper's state. These are never shown one report at a time, and totals appear only once at least three different shoppers have reported the same offer.</li>
-      <li><strong>Kept by the site:</strong> a site-specific sign-in identifier that links a shopper to their own reports so they can remove them, the exact time seen and the time received.</li>
+      <li><strong>Kept by the site:</strong> a site-specific sign-in identifier that links a shopper to their own reports, so they can remove them and so the <a href="#honest">daily limits</a> can be applied; the exact time seen and the time received.</li>
     </ul>
     <p>Shoppers can remove their own sightings and comments at any time. The site uses no advertising pixels or third-party analytics scripts.</p>
   </section>
@@ -191,8 +192,8 @@
         <tr><td><code>seen</code>, <code>observed_at</code></td><td>Date and, when known, exact time the price was seen.</td><td>Date and hour</td></tr>
         <tr><td><code>received_at</code></td><td>When the site received the report.</td><td>No</td></tr>
         <tr><td><code>channel</code></td><td>How the report arrived (shopper report or connected app).</td><td>Yes</td></tr>
-        <tr><td><code>tier</code></td><td>Evidence level, 0 to 2 today.</td><td>Yes</td></tr>
-        <tr><td><code>proof_hash</code></td><td>Fingerprint of the shopper's screenshot or page capture.</td><td>No (in the record fingerprint)</td></tr>
+        <tr><td><code>tier</code></td><td>Evidence level, 0 to 2 today. Levels 1 and 2 mean a fingerprint was sent; the site has not checked it.</td><td>Yes</td></tr>
+        <tr><td><code>proof_hash</code></td><td>Fingerprint of the shopper's screenshot or page capture. Compared only to spot the same fingerprint sent by two shoppers.</td><td>No (in the record fingerprint)</td></tr>
         <tr><td><code>record_hash</code></td><td>Record fingerprint, also listed in the daily list.</td><td>Yes</td></tr>
         <tr><td><code>record_salt</code></td><td>Random code mixed into the record fingerprint.</td><td>No</td></tr>
         <tr><td><code>alias</code></td><td>Display name the shopper chose, or “Anonymous shopper”.</td><td>Yes</td></tr>
@@ -203,7 +204,9 @@
   <section id="honest">
     <h2>Keeping the data honest</h2>
     <ul>
-      <li><strong>Daily limits.</strong> One person can add up to 100 prices and post up to 20 comments in any 24 hours. That leaves room for a volunteer in an organized price check, but not for flooding a comparison. Connected apps are not counted toward the price limit; they already keep one price per person per offer in each time window.</li>
+      <li><strong>Daily limits.</strong> One person can add up to 100 prices and post up to 20 comments in any 24 hours, and have up to 30 apps connected at a time. That leaves room for a volunteer in an organized price check, but not for flooding a comparison. Connected apps are not counted toward the price limit; they already keep one price per person per offer in each time window.</li>
+      <li><strong>A shopper's first week.</strong> For their first 7 days, a shopper can add up to 20 prices and post up to 5 comments in any 24 hours, and have up to 3 apps connected at a time. Their prices show right away, like anyone's, and count toward every “3 different shoppers” rule right away; only how much they can add is smaller, so a batch of brand-new accounts can't flood a comparison. The week counts from the shopper's earliest price, comment or connected app still on the site. It is worked out each time from their own records, so nothing new is stored about them.</li>
+      <li><strong>Copied proof.</strong> A price sent with a screenshot or page fingerprint that another shopper sent first stays listed, at level 0, and doesn't count as another shopper (see <a href="#tiers">Evidence levels</a>).</li>
       <li><strong>Prices far from the others.</strong> Once a comparison has at least 4 prices, a price more than 3 times the middle price, or less than a third of it, is labeled "Far from the other prices: not counted in the gap". It may be a typo, a different size or a different item. The label is a warning, not a judgment: the price still shows on the chart and in the list, but the spread and the "$X apart" headline leave it out, and a note says how many prices were left out. Nobody reviews these prices one by one; the rule is applied the same way to every comparison. The private price check answer leaves them out of its usual range too, as described under <a href="#answer">the price check answer</a>.</li>
       <li><strong>Reported comments.</strong> Anyone signed in can report someone else's comment once. A comment reported by 3 different people is hidden from everyone except the person who wrote it. Removing a comment also removes its reports.</li>
       <li><strong>Examples.</strong> Made-up example prices are labeled everywhere they appear, can't be added to, and are never mixed with real prices.</li>
@@ -222,7 +225,8 @@
     <ul>
       <li>A price difference does not by itself show that a company used personal data. Timing, stock, sellers, coupons and memberships can all explain a gap. Controlled price checks are needed to rule those out.</li>
       <li>Reports come from volunteers, not a random sample of shoppers, so totals describe the people who reported, not all customers.</li>
-      <li>Typed reports cannot be independently confirmed. Evidence levels say how much each report can be relied on.</li>
+      <li>Reports cannot be independently confirmed, including those sent with a screenshot or page fingerprint: the site never sees the picture or page. Evidence levels say how each report arrived.</li>
+      <li>One person can open several accounts, and each counts as a different shopper. The first-week limits and the copied-proof check make that slower and easier to spot, but can't rule it out.</li>
       <li>Fixed time windows can split two shoppers who checked seconds apart into different comparisons. Price checks avoid this by grouping on the code.</li>
     </ul>
   </section>

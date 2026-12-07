@@ -9,19 +9,42 @@ function field(value,max,label,optional=false){
   return value.trim();
 }
 function identifier(value){if(typeof value!=="string" || !/^[a-zA-Z0-9-]{1,100}$/.test(value))throw new InputError("Invalid record.");return value}
+// The one place the site learns who is signed in. Today the host supplies an authenticated id. Another sign-in,
+// or a private code kept on the shopper's device, would change only this function: every limit and count below
+// works on the plain id it returns ("" when no one is signed in).
+export function shopperId(request){return request.headers.get("oai-authenticated-user-id")||""}
 // Daily limits per signed-in person, over the last 24 hours. public/methods.html quotes these numbers.
 // Prices from a connected app (posted with its connection code) are not limited and do not count.
-export const PRICE_LIMIT_PER_DAY=100, COMMENT_LIMIT_PER_DAY=20;
+export const PRICE_LIMIT_PER_DAY=100, COMMENT_LIMIT_PER_DAY=20, FEED_LIMIT=30;
+// Lower limits in a shopper's first week, so a batch of brand-new accounts can't flood the site.
+// Their prices still show right away; only how much they can add is smaller. They also count toward every
+// "3 different shoppers" rule right away: a deliberate choice (Dec 2026) while the site is small, so answers
+// appear sooner. To make new shoppers wait their first week instead, those rules would check isNewShopper too.
+export const NEW_SHOPPER_DAYS=7, NEW_PRICE_LIMIT_PER_DAY=20, NEW_COMMENT_LIMIT_PER_DAY=5, NEW_FEED_LIMIT=3;
 const dayAgo=()=>new Date(Date.now()-86400000).toISOString();
+// A shopper is new until they have a price, comment or connected app on the site from before their first week.
+// It is worked out each time from their own records, so nothing new is stored about anyone.
+async function isNewShopper(db,owner){
+  const since=new Date(Date.now()-NEW_SHOPPER_DAYS*86400000).toISOString();
+  const {settled}=await db.prepare(`SELECT EXISTS(SELECT 1 FROM observations WHERE owner=? AND COALESCE(received_at,seen)<?)
+    OR EXISTS(SELECT 1 FROM comments WHERE owner=? AND created<?) OR EXISTS(SELECT 1 FROM price_feeds WHERE owner=? AND created<?) AS settled`)
+    .bind(owner,since,owner,since,owner,since).first();
+  return !settled;
+}
+const limitText=(verb,limit,what,newcomer)=>"You've "+verb+" "+limit+" "+what+" in the last 24 hours, the most allowed"+(newcomer?" in your first week":"")+". Please try again tomorrow.";
 // `skip` holds the rows this request would only repeat or replace, so a retry is never refused.
 async function checkPriceLimit(db,owner,adding,skip){
   const {n}=await db.prepare("SELECT COUNT(*) AS n FROM observations WHERE owner=? AND received_at>=? AND channel IS NOT 'Connected app' AND id NOT IN ("+skip.map(()=>"?").join()+")")
     .bind(owner,dayAgo(),...skip).first();
-  if(n+adding>PRICE_LIMIT_PER_DAY)throw new InputError("You've added "+PRICE_LIMIT_PER_DAY+" prices in the last 24 hours, the most allowed. Please try again tomorrow.",429);
+  if(n+adding<=NEW_PRICE_LIMIT_PER_DAY)return;
+  const newcomer=await isNewShopper(db,owner), limit=newcomer?NEW_PRICE_LIMIT_PER_DAY:PRICE_LIMIT_PER_DAY;
+  if(n+adding>limit)throw new InputError(limitText("added",limit,"prices",newcomer),429);
 }
 async function checkCommentLimit(db,owner,id){
   const {n}=await db.prepare("SELECT COUNT(*) AS n FROM comments WHERE owner=? AND created>=? AND id<>?").bind(owner,dayAgo(),id).first();
-  if(n>=COMMENT_LIMIT_PER_DAY)throw new InputError("You've posted "+COMMENT_LIMIT_PER_DAY+" comments in the last 24 hours, the most allowed. Please try again tomorrow.",429);
+  if(n<NEW_COMMENT_LIMIT_PER_DAY)return;
+  const newcomer=await isNewShopper(db,owner), limit=newcomer?NEW_COMMENT_LIMIT_PER_DAY:COMMENT_LIMIT_PER_DAY;
+  if(n>=limit)throw new InputError(limitText("posted",limit,"comments",newcomer),429);
 }
 async function write(db,owner,b){
   const op=b.action;
@@ -102,7 +125,7 @@ async function write(db,owner,b){
       if(Date.parse(observed)>Date.now()+60000)throw new InputError("The time seen cannot be in the future.");
     }
     const evidence=evidenceInput(q),record={id:id+"-"+i,thread:t,cents:q.cents,evidence,campaign,
-      observed:observed||q.seen,tier:evidence.proofHash?1:0,received:now};
+      observed:observed||q.seen,tier:await proofLevel(db,owner,evidence.proofHash,1),received:now};
     record.hash=await recordFingerprint(record);
     batch.push(db.prepare("INSERT OR IGNORE INTO observations(id,thread,owner,alias,cents,context,seen,observed_at,"+evidenceColumnNames+") VALUES("+Array(22).fill("?").join()+")")
       .bind(record.id,t,owner,alias,q.cents,field(q.context,180,"price details",true),q.seen,observed,...evidenceColumns(record)));
@@ -111,7 +134,7 @@ async function write(db,owner,b){
   await db.batch(batch);return {thread:t};
 }
 export async function communityApi(request,env){
-  const owner=request.headers.get("oai-authenticated-user-id")||"";
+  const owner=shopperId(request);
   try{
     if(request.method==="GET")return json(await communityRead(env.DB,owner,request.url));
     if(request.method!=="POST")return json({error:"Method unavailable."},405);

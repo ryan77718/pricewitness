@@ -17,7 +17,10 @@ export const setupQuestions = [
   {name:"viewedBefore", label:"Looked at it before?", options:[["yes","Looked at it before"],["no","First look"]]}
 ];
 export const shopperStates = ["AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","PR","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY"];
-export const evidenceTierLabels = ["Typed in", "Proof kept", "Page capture"];
+// The site never sees a screenshot or page, only its fingerprint, so levels 1 and 2 say "not checked".
+export const evidenceTierLabels = ["Typed in", "Proof kept, not checked", "Page capture, not checked"];
+// A price whose fingerprint another shopper had already sent (proofLevel in worker/evidence.js).
+export const copiedProofLabel = "Same proof as another shopper's price";
 // How a notice shows up next to one price in the public list.
 export const noticeBadges = {none:"Page didn't say it was personalized", "near-price":"Personalized-price notice next to the price",
   "behind-link":"Personalized-price notice in fine print", elsewhere:"Personalized-price notice elsewhere on the page"};
