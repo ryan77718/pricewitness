@@ -52,7 +52,7 @@ function evidenceInput(raw) {
 }
 // The evidence level for a price sent with a screenshot or page fingerprint. The site never sees the screenshot or
 // page, so it can't tell a fingerprint of a real one from a made-up code: levels 1 and 2 are shown "not checked" and
-// add nothing to how sure an answer is (public/answer.js). Anything a contributor earns must not count them either.
+// add nothing to how sure an answer is (public/answer.js). A reward for one would reward a made-up one just the same.
 // What the site can check is a fingerprint another shopper sent first: that price is a copy. It is kept and listed
 // at level 0, and doesn't count as another shopper (copiedSQL in read.js). The first sender may reuse their own
 // fingerprint, since one receipt or cart screenshot can show several prices.
