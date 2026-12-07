@@ -146,6 +146,18 @@ test("a proof fingerprint another shopper already sent is a copy: listed at leve
   assert.equal(local.shoppers, 1);
 });
 
+test("brand-new shoppers count toward the 3-shopper rules right away", async t => {
+  const {read, add} = setup(t);
+  const setup3 = {conditions:{signedIn:"yes"}};
+  const first = await add("new-1", "n1", {evidence:setup3});
+  await add("new-2", "n2", {evidence:setup3});
+  await add("new-3", "n3", {evidence:setup3});
+  const shown = (await read({mode:"item", id:first.thread}, "viewer")).item;
+  assert.equal(shown.shoppers, 3);
+  assert.deepEqual(shown.evidence.setups, {signedIn:{yes:3}});
+  assert.equal((await read({mode:"answer", id:first.thread}, "viewer")).answer.people, 3);
+});
+
 test("who is signed in is read in one place, so another sign-in changes only that", () => {
   const request = id => new Request(origin, {headers:id ? {"oai-authenticated-user-id":id} : {}});
   assert.equal(shopperId(request("shopper-1")), "shopper-1");

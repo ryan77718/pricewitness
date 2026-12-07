@@ -17,7 +17,9 @@ export function shopperId(request){return request.headers.get("oai-authenticated
 // Prices from a connected app (posted with its connection code) are not limited and do not count.
 export const PRICE_LIMIT_PER_DAY=100, COMMENT_LIMIT_PER_DAY=20, FEED_LIMIT=30;
 // Lower limits in a shopper's first week, so a batch of brand-new accounts can't flood the site.
-// Their prices still show right away; only how much they can add is smaller.
+// Their prices still show right away; only how much they can add is smaller. They also count toward every
+// "3 different shoppers" rule right away: a deliberate choice (Dec 2026) while the site is small, so answers
+// appear sooner. To make new shoppers wait their first week instead, those rules would check isNewShopper too.
 export const NEW_SHOPPER_DAYS=7, NEW_PRICE_LIMIT_PER_DAY=20, NEW_COMMENT_LIMIT_PER_DAY=5, NEW_FEED_LIMIT=3;
 const dayAgo=()=>new Date(Date.now()-86400000).toISOString();
 // A shopper is new until they have a price, comment or connected app on the site from before their first week.
