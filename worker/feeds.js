@@ -67,8 +67,6 @@ async function recordLocalPrice(db, owner, spec, context, data, feed=null) {
   const evidence=evidenceInput(data);
   const campaign=feed ? feed.campaign||"" : testCode(data.campaign);
   if(campaign===null) throw new InputError("Use 2 to 40 letters, numbers or dashes for the price check code.");
-  // Connected apps and the browser companion send a page fingerprint; the website form sends a screenshot fingerprint.
-  const tier=evidence.proofHash ? (feed ? 2 : 1) : 0;
   const fingerprint=await hashText(JSON.stringify([cents,observed,spec,context,evidence,campaign]));
   function receipt(row) {
     if (row.fingerprint!==fingerprint) throw new InputError("This event ID already has a different price or time.",409);
@@ -88,6 +86,8 @@ async function recordLocalPrice(db, owner, spec, context, data, feed=null) {
   const record=await hashText(JSON.stringify(["local-sighting",owner,thread]));
   // A price a shopper adds themselves counts toward the daily limit; replacing their own price in this comparison adds nothing.
   if(!feed) await checkPriceLimit(db,owner,1,[record]);
+  // Connected apps and the browser companion send a page fingerprint; the website form sends a screenshot fingerprint.
+  const tier=await proofLevel(db,owner,evidence.proofHash,feed ? 2 : 1);
   const entry={id:record,thread,cents,evidence,campaign,observed,tier,received:now};
   entry.hash=await recordFingerprint(entry);
   const batch=[];
@@ -130,7 +130,7 @@ async function feedApi(request,env,path) {
       if(method==="GET") return json({id:feed.id,spec,context:feed.context,campaign:feed.campaign||"",domain:markets[spec.provider].domain,basis:markets[spec.provider].basis,market:marketLabel(spec)});
       return json(await recordLocalPrice(db,feed.owner,spec,feed.context,await feedBody(request),feed));
     }
-    const owner=request.headers.get("oai-authenticated-user-id");
+    const owner=shopperId(request);
     if(!owner) throw new InputError("Sign in to manage price feeds.",401);
     if(method==="GET") {
       const rows=await allRows(db.prepare("SELECT id,spec,context,campaign,created,last_received FROM price_feeds WHERE owner=? AND token_hash IS NOT NULL ORDER BY created DESC").bind(owner));
@@ -151,10 +151,13 @@ async function feedApi(request,env,path) {
     if(campaign===null) throw new InputError("Use 2 to 40 letters, numbers or dashes for the price check code.");
     const id=crypto.randomUUID(),token="pv_"+Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,"0")).join("");
     const created=new Date().toISOString();
+    // Fewer connected apps at a time in a shopper's first week (NEW_FEED_LIMIT in api.js).
+    const newcomer=await isNewShopper(db,owner), limit=newcomer ? NEW_FEED_LIMIT : FEED_LIMIT;
     const result=await db.prepare(`INSERT INTO price_feeds(id,owner,spec,context,token_hash,created,campaign)
-      SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM price_feeds WHERE owner=? AND token_hash IS NOT NULL)<30 RETURNING id`)
-      .bind(id,owner,JSON.stringify(spec),context,await hashText(token),created,campaign||null,owner).run();
-    if (!result.results.length) throw new InputError("Disconnect an unused feed before creating another.",409);
+      SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM price_feeds WHERE owner=? AND token_hash IS NOT NULL)<? RETURNING id`)
+      .bind(id,owner,JSON.stringify(spec),context,await hashText(token),created,campaign||null,owner,limit).run();
+    if (!result.results.length) throw new InputError(newcomer ? "In your first week you can connect up to "+NEW_FEED_LIMIT+" apps at a time. Disconnect one before connecting another."
+      : "Disconnect an unused feed before creating another.",409);
     return json({id,token},201);
   } catch(error) {
     if(error instanceof InputError) return json({error:error.message},error.status);

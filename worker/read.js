@@ -14,9 +14,13 @@ function pageNumber(value) {
 async function allRows(statement) {
   return (await statement.run()).results;
 }
+// A price sent with a screenshot or page fingerprint that another shopper had already sent (proofLevel in evidence.js
+// stores it at level 0). It stays listed and in the price counts, but it is not another shopper, and the private
+// price check leaves it out. `o` names the observations table in the query.
+const copiedSQL = o => `(${o}.tier=0 AND ${o}.proof_hash IS NOT NULL)`;
 const metricsSQL = `
  (SELECT COUNT(*) FROM observations o WHERE o.thread=t.id) AS count,
- (SELECT COUNT(DISTINCT owner) FROM observations o WHERE o.thread=t.id) AS shoppers,
+ (SELECT COUNT(DISTINCT owner) FROM observations o WHERE o.thread=t.id AND NOT ${copiedSQL("o")}) AS shoppers,
  (SELECT MIN(cents) FROM observations o WHERE o.thread=t.id) AS low,
  (SELECT MAX(cents) FROM observations o WHERE o.thread=t.id) AS high,
  (SELECT MAX(seen) FROM observations o WHERE o.thread=t.id) AS lastSeen,
@@ -147,7 +151,8 @@ async function getRecordPage(db, owner, id, kind, offset, sample, band=null) {
         NOT ${commentShown("c")} AS hidden
         FROM comments c WHERE thread=? AND (owner=? OR ${commentShown("c")}) ORDER BY created DESC,id DESC LIMIT ? OFFSET ?`,
       [owner,owner,id,owner]]
-    : ["SELECT id,alias,cents,context,seen,observed_at,channel,list_cents,fees_cents,total_cents,search_rank,notice,notice_text,conditions,shopper_state,tier,campaign,record_hash,(owner=?) AS own FROM observations WHERE thread=?" +
+    : ["SELECT id,alias,cents,context,seen,observed_at,channel,list_cents,fees_cents,total_cents,search_rank,notice,notice_text,conditions,shopper_state,tier,campaign,record_hash,(owner=?) AS own," +
+      copiedSQL("observations") + " AS proof_copied FROM observations WHERE thread=?" +
       (band ? " AND cents BETWEEN ? AND ?" : "") + " ORDER BY seen DESC,observed_at DESC,id DESC LIMIT ? OFFSET ?",
       [owner,id,...(band||[])]];
   const rows=await allRows(db.prepare(query).bind(...args,RECORDS_PER_PAGE+1,offset));
@@ -261,10 +266,12 @@ async function readAnswer(db, owner, id) {
     const from = new Date(Date.now()-ANSWER_RECENT_DAYS*86400000).toISOString().slice(0,10);
     scope = {kind:"recent", days:ANSWER_RECENT_DAYS}; where = "thread=? AND seen>=?"; args = [t.id, from];
   }
-  // The viewer's own prices are left out: the check compares them with everyone else.
-  const rows = await allRows(db.prepare("SELECT cents,owner AS who,tier,seen,observed_at,rowid AS seq FROM observations WHERE "+where+" AND owner<>? ORDER BY coalesce(observed_at,seen) DESC,rowid DESC LIMIT ?")
+  // The viewer's own prices are left out: the check compares them with everyone else. So are copies of another
+  // shopper's proof, which would count one sighting twice.
+  const independent = " AND NOT " + copiedSQL("observations");
+  const rows = await allRows(db.prepare("SELECT cents,owner AS who,tier,seen,observed_at,rowid AS seq FROM observations WHERE "+where+" AND owner<>?"+independent+" ORDER BY coalesce(observed_at,seen) DESC,rowid DESC LIMIT ?")
     .bind(...args, owner, ANSWER_ROWS));
-  const people = (await db.prepare("SELECT COUNT(DISTINCT owner) AS n FROM observations WHERE thread=?").bind(t.id).first()).n;
+  const people = (await db.prepare("SELECT COUNT(DISTINCT owner) AS n FROM observations WHERE thread=?"+independent).bind(t.id).first()).n;
   return {...answerStats(t, rows, scope), speakup:await speakUpSummary(db, t.id, people)};
 }
 async function communityRead(db,owner,url) {

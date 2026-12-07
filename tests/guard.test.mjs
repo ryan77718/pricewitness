@@ -33,12 +33,16 @@ function setup(t) {
   const publish = (owner, spec, eventId="p1") => call("/api/feeds", {owner, body:{action:"publish", spec, context:"", eventId, cents:4599, observedAt}});
   const add = (owner, key, n=1) => community(owner, {...item, key, quotes:Array.from({length:n}, (_, i) => quote(1000+i))});
   const count = (sql, ...args) => DB.prepare(sql).bind(...args).first().n;
-  return {DB, call, community, read, publish, add, count, observedAt};
+  // A shopper past their first week: an app they connected 8 days ago and have since disconnected.
+  const settle = owner => DB.prepare("INSERT OR IGNORE INTO price_feeds(id,owner,spec,context,token_hash,created) VALUES(?,?,'{}','',NULL,?)")
+    .bind("settled-"+owner, owner, new Date(Date.now()-8*86400000).toISOString()).run();
+  return {DB, call, community, read, publish, add, count, observedAt, settle};
 }
 
 test("each person can add at most 100 prices in 24 hours; retries are harmless and someone else is unaffected", async t => {
   assert.equal(PRICE_LIMIT_PER_DAY, 100);
-  const {DB, add, count} = setup(t);
+  const {DB, add, count, settle} = setup(t);
+  settle("a");
   for (let i=0; i<49; i++) assert.equal((await add("a", "pair-"+i, 2)).status, 200);
   assert.equal((await add("a", "single-0")).status, 200);
   // 99 so far: two more would pass the limit, one more reaches it.
@@ -60,7 +64,8 @@ test("each person can add at most 100 prices in 24 hours; retries are harmless a
 });
 
 test("prices from the price check count toward the limit; a connected app's prices do not", async t => {
-  const {call, publish, add, count, observedAt} = setup(t);
+  const {call, publish, add, count, observedAt, settle} = setup(t);
+  settle("c");
   // A connected app (posting with its connection code) is not limited, and its prices do not use up the 100.
   const {token, status} = await call("/api/feeds", {owner:"c", body:{action:"connect", spec:{...chewy, offer:"Example bird seed"}, context:""}});
   assert.equal(status, 201);
@@ -84,7 +89,8 @@ test("prices from the price check count toward the limit; a connected app's pric
 
 test("each person can post at most 20 comments in 24 hours", async t => {
   assert.equal(COMMENT_LIMIT_PER_DAY, 20);
-  const {DB, community, count} = setup(t);
+  const {DB, community, count, settle} = setup(t);
+  settle("b");
   const {thread} = await community("a", {...item, key:"price", quotes:[quote()]});
   const say = (owner, key, on=thread) => community(owner, {action:"comment", thread:on, key, body:"Same size here."});
   for (let i=0; i<20; i++) assert.equal((await say("b", "c-"+i)).status, 200);

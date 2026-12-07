@@ -84,7 +84,8 @@ export function answerWords(stats, cents, format, now = Date.now()) {
   return {...answer, label: "About the same", headline: "Your price is about what others saw.", detail: mine + others + leftOut};
 }
 
-// How sure is this? Points for how many people, how close in time they checked and how many sent proof.
+// How sure is this? Points for how many people and how close in time they checked. Screenshot and page fingerprints
+// add nothing: the site never sees what they were made from, so a made-up one would count the same as a real one.
 export function sureness(stats) {
   if (stats.people < MIN_PEOPLE || !stats.n) return null;
   const people = stats.people >= 10 ? 2 : stats.people >= 5 ? 1 : 0;
@@ -98,12 +99,10 @@ export function sureness(stats) {
     timing = stats.spanDays <= 1 ? 1 : 0;
     when = stats.spanDays <= 1 ? "all on the same day" : "spread over " + plural(stats.spanDays, "day");
   }
-  const proof = stats.proof > 0 && stats.proof * 3 >= stats.n ? 1 : 0;
-  const score = people + timing + proof;
+  const score = people + timing;
   const level = score >= 4 ? "strong" : score >= 2 ? "some" : "weak";
-  const proofText = stats.proof ? stats.proof + " with a screenshot or page capture" : "none with a screenshot";
   const count = stats.scope?.kind === "example" ? stats.n + " example prices" : who(stats.people);
-  return {level, label: {strong: "Strong", some: "Some", weak: "Weak"}[level], score, why: count + ", " + when + ", " + proofText + "."};
+  return {level, label: {strong: "Strong", some: "Some", weak: "Weak"}[level], score, why: count + ", " + when + "."};
 }
 
 // Ordinary reasons a price can differ, for each kind of purchase.

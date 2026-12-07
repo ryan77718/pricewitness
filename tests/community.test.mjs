@@ -12,13 +12,17 @@ const input = {action:"quote", key:"post-one", merchant:"Test seller", title:"Ma
 function fixture(t) {
   const DB = localDatabase(":memory:");
   t.after(() => DB.close());
-  return async function call(owner, body, from = origin, params = {}) {
+  const call = async function(owner, body, from = origin, params = {}) {
     const headers = {"content-type":"application/json", origin:from};
     if (owner) headers["oai-authenticated-user-id"] = owner;
     const req = new Request(origin + "/api/community?" + new URLSearchParams(params), {headers, method:body ? "POST" : "GET", body:body ? JSON.stringify(body) : undefined});
     const response = await worker.fetch(req, {DB});
     return {status:response.status, ...await response.json()};
   };
+  // A shopper past their first week (lower limits apply before that): an app connected 8 days ago and since disconnected.
+  call.settle = owner => DB.prepare("INSERT OR IGNORE INTO price_feeds(id,owner,spec,context,token_hash,created) VALUES(?,?,'{}','',NULL,?)")
+    .bind("settled-"+owner, owner, new Date(Date.now()-8*86400000).toISOString()).run();
+  return call;
 }
 
 test("like-for-like reports from two shoppers converge, retries do not duplicate, and currencies remain separate", async t => {
@@ -79,6 +83,7 @@ test("featured ranges expose the underlying sightings, even across multiple page
 
 test("board pages keep live and example comparisons in the selected sort order", async t => {
   const call=fixture(t);
+  call.settle("one");
   for (let i=0;i<16;i++) {
     await call("one",{...input,key:"offer-"+i,title:"Offer "+i,quotes:[quote,{...quote,cents:8000+1000*i}]});
   }
