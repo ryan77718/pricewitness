@@ -147,6 +147,19 @@ test("a proof fingerprint another shopper already sent is a copy: listed at leve
   assert.equal(local.shoppers, 1);
 });
 
+// With no accounts, a shopper is a device: three brand-new device codes are three shoppers.
+test("brand-new shoppers count toward the 3-shopper rules right away", async t => {
+  const {read, add} = setup(t);
+  const setup3 = {conditions:{signedIn:"yes"}};
+  const first = await add("new-1", "n1", {evidence:setup3});
+  await add("new-2", "n2", {evidence:setup3});
+  await add("new-3", "n3", {evidence:setup3});
+  const shown = (await read({mode:"item", id:first.thread}, "viewer")).item;
+  assert.equal(shown.shoppers, 3);
+  assert.deepEqual(shown.evidence.setups, {signedIn:{yes:3}});
+  assert.equal((await read({mode:"answer", id:first.thread}, "viewer")).answer.people, 3);
+});
+
 test("who is adding is read in one place: the device's private code, kept only as a fingerprint", async () => {
   const request = headers => new Request(origin, {headers});
   assert.equal(await shopperId(request({"x-pw-device":deviceKey("shopper-1")})), ownerOf("shopper-1"));
