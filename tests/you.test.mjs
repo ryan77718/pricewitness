@@ -21,7 +21,7 @@ const plain = html => html.replace(/<[^>]+>/g, "").replace(/&(amp|lt|gt|quot|#39
 const count = (html, piece) => html.split(piece).length - 1;
 const pause = () => new Promise(done => setTimeout(done, 10));
 // The sentences as a shopper reads them, about the made-up kettle unless another item is named.
-const firstThree = (item=kettle) => "You are one of the first 3 shoppers with a price on " + item + " right now. An item's totals can show once it has that many.";
+const firstThree = (item=kettle) => "You are one of the first 3 shoppers with a price on " + item + " right now. An item's totals for how people checked can show once it has that many.";
 const copied = (item=kettle) => "Your newest price, on " + item + ", came with the same proof another shopper had already sent, so it doesn't count toward a sticker.";
 
 function setup(t) {
@@ -365,6 +365,34 @@ test("only the 200 items a device added to most recently are looked at", async t
   assert.deepEqual((await you("ann")).stickers, ["first-price"]);
 });
 
+test("the 200 items are the ones a price was received on most recently, whatever order they were stored in", async t => {
+  const stamp = i => new Date(Date.UTC(2026, 11, 1, 0, 0, i)).toISOString();
+  const world = () => {
+    const {DB, you} = setup(t);
+    const insert = (thread, who, received) => {
+      DB.prepare("INSERT OR IGNORE INTO threads(id,title,merchant,category,variant,currency,created) VALUES(?,?,?,?,?,?,?)")
+        .bind(thread, "Example item "+thread, "Example Marketplace", "Retail", "", "USD", new Date().toISOString()).run();
+      DB.prepare("INSERT INTO observations(id,thread,owner,alias,cents,context,seen,received_at) VALUES(?,?,?,?,?,?,?,?)")
+        .bind(thread+"-"+who, thread, ownerOf(who), "Anonymous shopper", 1000, "", today(), received).run();
+    };
+    return {insert, you};
+  };
+  // Stored first, but Ann's price on it was received last (as a replaced price from the list of stores is): still looked at.
+  const a = world();
+  a.insert("first", "bea", stamp(0)); a.insert("first", "cal", stamp(1)); a.insert("first", "ann", stamp(900));
+  for (let i=0; i<200; i++) a.insert("later-"+i, "ann", stamp(10+i));
+  const first = await a.you("ann");
+  assert.deepEqual(first.stickers, ["first-price", "three-shoppers"]);
+  assert.equal(first.did.item, "first");
+  // The other way round: stored last, received first. It is outside the 200.
+  const b = world();
+  for (let i=0; i<200; i++) b.insert("later-"+i, "ann", stamp(10+i));
+  b.insert("last", "bea", stamp(0)); b.insert("last", "cal", stamp(1)); b.insert("last", "ann", stamp(2));
+  const last = await b.you("ann");
+  assert.deepEqual(last.stickers, ["first-price"]);
+  assert.equal(last.did.item, "later-199");
+});
+
 test("nothing about stickers reaches anything another person can load, and the answer names no one", async t => {
   const {call, you, add} = setup(t);
   let thread;
@@ -391,12 +419,12 @@ const did = (kind, extra={}) => ({kind, item:"abc123", title:kettle, ...extra});
 
 test("each thing a newest price can do has its own sentence, with at most one circled number", () => {
   const reached = didSentence(did("reached"));
-  assert.equal(plain(reached), "You are one of the first 3 shoppers with a price on Example kettle right now. An item's totals can show once it has that many.");
+  assert.equal(plain(reached), "You are one of the first 3 shoppers with a price on Example kettle right now. An item's totals for how people checked can show once it has that many.");
   assert.equal(plain(reached), firstThree());
   assert.ok(reached.includes('<span class="mk-circle">3</span>'));
   const two = didSentence(did("short", {needed:2})), one = didSentence(did("short", {needed:1}));
-  assert.equal(plain(two), "Example kettle needs 2 more shoppers before its totals can show.");
-  assert.equal(plain(one), "Example kettle needs 1 more shopper before its totals can show.");
+  assert.equal(plain(two), "Example kettle needs 2 more shoppers before its totals for how people checked can show.");
+  assert.equal(plain(one), "Example kettle needs 1 more shopper before its totals for how people checked can show.");
   assert.ok(two.includes('<span class="mk-circle">2</span>') && one.includes('<span class="mk-circle">1</span>'));
   for (const sentence of [reached, two, one]) assert.equal(count(sentence, "mk-circle"), 1);
   const added = didSentence(did("added"));
@@ -448,7 +476,7 @@ test("each sticker a shopper has is one upright picture with a label and a descr
   assert.equal(count(one, "<figure"), 1);
   assert.equal(count(one, "you-sheet"), 1);
   assert.ok(one.includes('<img src="/sticker-first-price.png" alt="A smiling price tag with a check mark beside it" width="96" height="96"><figcaption>Your first price</figcaption>'));
-  assert.equal(plain(one), words.introSome + "Your first price" + "Example kettle needs 2 more shoppers before its totals can show." + words.note);
+  assert.equal(plain(one), words.introSome + "Your first price" + "Example kettle needs 2 more shoppers before its totals for how people checked can show." + words.note);
   assert.ok(!one.includes(words.empty) && !one.includes('data-act="check"'));
 
   const two = youSection({stickers:["three-shoppers", "first-price", "not-a-sticker", "first-price"], did:did("reached")});

@@ -37,9 +37,9 @@ function itemLink(did) {
 export function didSentence(did) {
   if (!did || typeof did.title !== "string" || !did.title.trim() || typeof did.item !== "string") return "";
   const item = itemLink(did);
-  if (did.kind === "reached") return `You are one of the first ${circled(3)} shoppers with a price on ${item} right now. An item's totals can show once it has that many.`;
+  if (did.kind === "reached") return `You are one of the first ${circled(3)} shoppers with a price on ${item} right now. An item's totals for how people checked can show once it has that many.`;
   if (did.kind === "short" && (did.needed === 1 || did.needed === 2))
-    return `${item} needs ${circled(did.needed)} more ${did.needed === 1 ? "shopper" : "shoppers"} before its totals can show.`;
+    return `${item} needs ${circled(did.needed)} more ${did.needed === 1 ? "shopper" : "shoppers"} before its totals for how people checked can show.`;
   // The newest price is a copy of another shopper's proof. It counts toward no sticker, so there is no circle.
   if (did.kind === "copy") return `Your newest price, on ${item}, came with the same proof another shopper had already sent, so it doesn't count toward a sticker.`;
   return `Your newest price is on ${item}. Thank you for adding it.`;
