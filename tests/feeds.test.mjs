@@ -28,7 +28,7 @@ test("phone shares create a private price draft and discard paths, addresses and
 test("the directory routes every provider through pairing and keeps observations inside that provider",async t=>{
   const {connect,send,event,get}=setup(t),threads=new Set();
   for(const [provider,policy] of Object.entries(markets).filter(([name])=>!Object.hasOwn(exampleStores,name))){
-    const spec={provider,offer:policy.category==="Flights"?"AA 123":"Example offer",variant:"Standard terms",
+    const spec={provider,offer:policy.category==="Flights"?"EX 123":"Example offer",variant:"Standard terms",
       fulfillment:policy.modes[0],originZip:"28205",destinationZip:"28202",branch:"Store 1",
       productCode:"00123456789",city:"Charlotte, NC",checkIn:"2027-04-01",checkOut:"2027-04-03",adults:"2",
       departure:"clt",arrival:"bos",flyDate:"2027-04-01",phase:"Standard",marketCountry:"US"};
@@ -39,7 +39,7 @@ test("the directory routes every provider through pairing and keeps observations
     assert.equal(sharedDraft(new URLSearchParams({url:"https://www."+policy.domain+"/"})).get("provider"),provider);
   }
   assert.equal(threads.size,45);
-  assert.equal(sharedDraft(new URLSearchParams({text:"BookingXcom $12"})).get("provider"),null);
+  assert.equal(sharedDraft(new URLSearchParams({text:"BookingXcom"})).get("provider"),null);
 });
 
 test("travel dates, occupancy, itinerary and buyer market define separate comparable offers",async t=>{
@@ -195,6 +195,13 @@ test("made-up stores are known only inside the tests: the site's list and the bu
     assert.ok(name.startsWith("Example ")&&domain.endsWith(".example"),name);
     assert.ok(!list.includes(name)&&!list.includes(domain)&&!built.includes(name)&&!built.includes(domain),name);
     const body={action:"publish",spec:{...ride,provider:name},context:"",eventId:"made-up",cents:100,observedAt:new Date().toISOString()};
+    const response=await siteWorker.fetch(new Request(origin+"/api/feeds",{method:"POST",
+      headers:{"Content-Type":"application/json","x-pw-device":deviceKey("shopper")},body:JSON.stringify(body)}),{DB});
+    assert.deepEqual([response.status,(await response.json()).error],[400,"Choose a supported app."],name);
+  }
+  // Names that every object has are refused too: the site takes only its own list's stores.
+  for(const name of ["__proto__","constructor","toString"]){
+    const body={action:"publish",spec:{...ride,provider:name},context:"",eventId:"odd-name",cents:100,observedAt:new Date().toISOString()};
     const response=await siteWorker.fetch(new Request(origin+"/api/feeds",{method:"POST",
       headers:{"Content-Type":"application/json","x-pw-device":deviceKey("shopper")},body:JSON.stringify(body)}),{DB});
     assert.deepEqual([response.status,(await response.json()).error],[400,"Choose a supported app."],name);

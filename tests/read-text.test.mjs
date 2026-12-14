@@ -63,8 +63,10 @@ test("each amount takes its label from the words next to it", () => {
 test("everyday words and model numbers are not taken for stores or prices", () => {
   assert.equal(readScreen("Ship to Charlotte NC United States\nTotal $31.06").store, "");
   assert.equal(readScreen("United\nFlight 1234").store, "United");
+  // A short one-word store name is read too. It is a real store, so no price is written beside it.
+  assert.equal(readScreen("9:41\nLyft\nChoose a ride").store, "Lyft");
   assert.equal(readScreen("Target practice set").store, "");
-  assert.ok(!priceChoices(readScreen("Galaxy S24 Ultra $799.99")).some(c => c.cents === 2400));
+  assert.ok(!priceChoices(readScreen("Example phone S24 $799.99")).some(c => c.cents === 2400));
 });
 
 test("store barcodes become the 12-digit number stores use", () => {

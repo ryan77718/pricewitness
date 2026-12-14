@@ -68,6 +68,8 @@ test("links, shared text and typed words become a store, an item number, item wo
   assert.deepEqual([typed.provider, typed.cents, typed.words], ["Example Grocer", 499, "Example Grocer eggs"]);
   assert.deepEqual(searchPlan(typed), ["Example Grocer eggs", "Example Grocer", "eggs"]);
   assert.deepEqual(searchPlan(readWhat("example ride app to the airport")), ["example ride app to the airport", "example ride app airport", "Example Ride App", "airport"]);
+  // A short one-word store name is read too. It is a real store, so no price is written beside it.
+  assert.deepEqual(searchPlan(readWhat("uber to the airport")), ["uber to the airport", "uber airport", "Uber", "airport"]);
   assert.deepEqual(searchPlan(readWhat("https://www.amazon.com/Sony-WH-1000XM5-Headphones/dp/B09XS7JWHH")),
     ["B09XS7JWHH", "Sony WH 1000XM5 Headphones", "Amazon"]);
   assert.equal(readMoney("$1,234.5"), 123450);
