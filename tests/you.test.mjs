@@ -6,7 +6,7 @@ import {readFileSync, readdirSync} from "node:fs";
 import assert from "node:assert/strict";
 import {localDatabase} from "../scripts/local-database.mjs";
 import worker from "../dist/server/index.js";
-import {stickers, words, didSentence, youSection, youLoading, youFailed, youBlock} from "../public/you.js";
+import {stickers, words, didSentence, copySentence, youSection, youLoading, youFailed, youBlock} from "../public/you.js";
 import {deviceKey, ownerOf} from "./device.mjs";
 
 const origin = "https://pricewitness.test";
@@ -22,7 +22,7 @@ const count = (html, piece) => html.split(piece).length - 1;
 const pause = () => new Promise(done => setTimeout(done, 10));
 // The sentences as a shopper reads them, about the made-up kettle unless another item is named.
 const firstThree = (item=kettle) => "You are one of the first 3 shoppers with a price on " + item + " right now. An item's totals for how people checked can show once it has that many.";
-const copied = (item=kettle) => "Your newest price, on " + item + ", came with the same proof another shopper had already sent, so it doesn't count toward a sticker.";
+const copied = (item=kettle) => "The price you added most recently, on " + item + ", came with the same proof another shopper had already sent, so it doesn't count toward a sticker.";
 
 function setup(t) {
   const DB = localDatabase(":memory:");
@@ -137,10 +137,10 @@ test("a copy of another shopper's proof earns no sticker and is not a shopper to
   const {call, you, add, remove} = setup(t);
   const proofHash = "a".repeat(64);
   const thread = await add("ann", "a1", {evidence:{proofHash}});
-  // Bea sends Ann's fingerprint: her price is listed, marked a copy. It is her only price, so she has no sticker.
-  // She is not told she has no prices: she gets one sentence about that price.
+  // Bea sends Ann's fingerprint: her price is listed, marked a copy. It is her only price, so she has no sticker
+  // and no newest price. She is not told she has no prices: she gets one line about that price.
   await add("bea", "b1", {evidence:{proofHash}});
-  const copyOnly = {stickers:[], did:{kind:"copy", item:thread, title:kettle}};
+  const copyOnly = {stickers:[], did:null, copy:{item:thread, title:kettle}};
   const reads = async () => {
     const answer = await you("bea");
     assert.deepEqual(answer, copyOnly);
@@ -150,7 +150,7 @@ test("a copy of another shopper's proof earns no sticker and is not a shopper to
   };
   await reads();
   assert.deepEqual((await you("ann")).did, {kind:"short", item:thread, title:kettle, needed:2});
-  // Ann, who sent the proof first, removes her price. Bea's price stays marked a copy, and her sentence is still
+  // Ann, who sent the proof first, removes her price. Bea's price stays marked a copy, and her line is still
   // true: another shopper had already sent that proof.
   await remove("ann", thread);
   assert.deepEqual(await you("ann"), NONE);
@@ -172,11 +172,11 @@ test("a copy of another shopper's proof earns no sticker and is not a shopper to
   assert.deepEqual(await you("bea"), {stickers:["first-price"], did:{kind:"added", item:thread, title:kettle}});
 });
 
-test("many prices on many items still give each sticker once, and the answer holds nothing but stickers and did", async t => {
+test("many prices on many items still give each sticker once, and the answer holds nothing but stickers, did and sometimes copy", async t => {
   const {you, add} = setup(t);
   const shapes = {};
-  const keep = answer => {
-    assert.deepEqual(Object.keys(answer), ["stickers", "did"]);
+  const keep = (answer, keys=["stickers", "did"]) => {
+    assert.deepEqual(Object.keys(answer), keys);
     shapes[answer.did.kind] = Object.keys(answer.did);
     return answer;
   };
@@ -190,15 +190,18 @@ test("many prices on many items still give each sticker once, and the answer hol
   const answer = keep(await you("ann"));
   assert.deepEqual(answer.stickers, ["first-price", "three-shoppers"]);
   assert.equal(answer.did.title, "Example lamp 9");
-  // Ann's newest price is now a copy of a proof Bea sent first: its own kind, with the same three keys.
+  // The price Ann added most recently is now a copy of a proof Bea sent first. Her newest price is still the lamp's,
+  // and the copy is named apart, with only an item and a title.
   const proofHash = "d".repeat(64);
   await add("bea", "proof-1", {title:"Example mug", evidence:{proofHash}});
   await add("ann", "proof-2", {title:"Example mug", evidence:{proofHash}});
-  const copy = keep(await you("ann"));
+  const copy = keep(await you("ann"), ["stickers", "did", "copy"]);
   assert.deepEqual(copy.stickers, ["first-price", "three-shoppers"]);
-  assert.equal(copy.did.title, "Example mug");
+  assert.equal(copy.did.title, "Example lamp 9");
+  assert.equal(copy.copy.title, "Example mug");
+  assert.deepEqual(Object.keys(copy.copy), ["item", "title"]);
   // If a count, a date or a price is ever added to this answer, it should be a decision, not an accident.
-  assert.deepEqual(shapes, {reached:["kind","item","title"], added:["kind","item","title"], short:["kind","item","title","needed"], copy:["kind","item","title"]});
+  assert.deepEqual(shapes, {reached:["kind","item","title"], added:["kind","item","title"], short:["kind","item","title","needed"]});
   for (const each of [answer, copy]) assert.ok(!/\d{4}-\d\d-\d\d|cents|count|owner|seen/.test(JSON.stringify(each)));
 });
 
@@ -263,7 +266,7 @@ test("an item is called short only while its clock window is running, or when it
   assert.deepEqual((await you("dee")).did, {kind:"short", item:typed, title:kettle, needed:2});
 });
 
-// ---- Which price is the newest: the one the site received most recently, whether or not it counts
+// ---- Which price is the newest: the one the site received most recently that counts
 
 test("a price from the list of stores that replaces the shopper's earlier one is their newest price", async t => {
   const {call, you, add, publish} = setup(t);
@@ -284,21 +287,22 @@ test("a price from the list of stores that replaces the shopper's earlier one is
   assert.deepEqual((await you("ann")).did, {kind:"short", item:first, title:food.offer, needed:2});
 });
 
-test("a counted price, then a newer copy on another item: the sticker stays and the sentence is about the copy", async t => {
+test("a counted price, then a newer copy on another item: the sticker stays, the sentence is about the counted price and a line names the copy", async t => {
   const {you, add} = setup(t);
   const proofHash = "e".repeat(64);
-  await add("ann", "a1");
+  const thread = await add("ann", "a1");
   const mug = await add("bea", "b1", {title:"Example mug", evidence:{proofHash}});
   assert.equal(await add("ann", "a2", {title:"Example mug", evidence:{proofHash}}), mug);
   const answer = await you("ann");
-  assert.deepEqual(answer, {stickers:["first-price"], did:{kind:"copy", item:mug, title:"Example mug"}});
+  assert.deepEqual(answer, {stickers:["first-price"], did:{kind:"short", item:thread, title:kettle, needed:2}, copy:{item:mug, title:"Example mug"}});
   const seen = youSection(answer);
-  assert.deepEqual([count(seen, "you-sheet"), count(seen, "<figure"), count(seen, "mk-circle")], [1, 1, 0]);
-  assert.equal(plain(seen), words.introSome + "Your first price" + copied("Example mug") + words.note);
+  assert.deepEqual([count(seen, "you-sheet"), count(seen, "<figure"), count(seen, "mk-circle"), count(seen, "you-did")], [1, 1, 1, 1]);
+  assert.equal(plain(seen), words.introSome + "Your first price" +
+    "Example kettle needs 2 more shoppers before its totals for how people checked can show." + " " + copied("Example mug") + words.note);
   assert.ok(!seen.includes(words.empty) && !seen.includes('data-act="check"'));
 });
 
-test("two prices received at the same moment: the later-stored one is the newest", async t => {
+test("two prices received at the same moment: the later-stored one is the one added most recently", async t => {
   const {DB, call, you, add} = setup(t);
   const proofHash = "f".repeat(64);
   await add("bea", "b1", {title:"Example mug", evidence:{proofHash}});
@@ -309,14 +313,75 @@ test("two prices received at the same moment: the later-stored one is the newest
     assert.equal(reply.status, 200, reply.error);
     return reply.thread;
   };
-  // A counted price, then a copy of Bea's proof.
+  // A counted price, then a copy of Bea's proof: the copy was added most recently, so it is named too.
   const cup = await both("a1", "Example cup", [{}, {proofHash}]);
   assert.equal(DB.prepare("SELECT COUNT(DISTINCT received_at) AS n FROM observations WHERE owner=?").bind(ownerOf("ann")).first().n, 1);
-  assert.deepEqual(await you("ann"), {stickers:["first-price"], did:{kind:"copy", item:cup, title:"Example cup"}});
-  // The other way round on another item: a copy, then a counted price.
+  assert.deepEqual(await you("ann"), {stickers:["first-price"], did:{kind:"short", item:cup, title:"Example cup", needed:2}, copy:{item:cup, title:"Example cup"}});
+  // The other way round on another item: a copy, then a counted price. Nothing names the copy.
   await pause();
   const jar = await both("a2", "Example jar", [{proofHash}, {}]);
   assert.deepEqual(await you("ann"), {stickers:["first-price"], did:{kind:"short", item:jar, title:"Example jar", needed:2}});
+});
+
+test("the newest price is the newest one that counts: a later copy never moves the sentence", async t => {
+  const {you, add, remove} = setup(t);
+  // Ann is the fourth shopper on the kettle, so her sentence is the thank-you one.
+  let thread;
+  for (const who of ["bea", "cal", "dee", "ann"]) thread = await add(who, who+"-1");
+  assert.deepEqual(await you("ann"), {stickers:["first-price"], did:{kind:"added", item:thread, title:kettle}});
+  // Eve sends a proof on the mug, then Ann sends the same proof there: the price Ann added most recently is a copy.
+  const proofHash = "c".repeat(64);
+  const mug = await add("eve", "e1", {title:"Example mug", evidence:{proofHash}});
+  assert.equal(await add("ann", "a2", {title:"Example mug", evidence:{proofHash}}), mug);
+  const answer = await you("ann");
+  assert.deepEqual(answer, {stickers:["first-price"], did:{kind:"added", item:thread, title:kettle}, copy:{item:mug, title:"Example mug"}});
+  const seen = youSection(answer);
+  assert.equal(count(seen, "you-did"), 1);
+  assert.equal(plain(seen), words.introSome + "Your first price" +
+    "Your newest price that counts toward a sticker is on Example kettle. Thank you for adding it." + " " + copied("Example mug") + words.note);
+  assert.ok(!plain(seen).includes("Your newest price is on"));
+  // Ann removes the copy. Her newest price that counts is again the price she added most recently.
+  await remove("ann", mug);
+  const after = await you("ann");
+  assert.deepEqual(after, {stickers:["first-price"], did:{kind:"added", item:thread, title:kettle}});
+  assert.equal(plain(youSection(after)), words.introSome + "Your first price" + "Your newest price is on Example kettle. Thank you for adding it." + words.note);
+});
+
+test("a copy on the same item as the newest price: the sentence and the line both name it", async t => {
+  const {you, add} = setup(t);
+  const proofHash = "b".repeat(64);
+  const thread = await add("ann", "a1");
+  await add("bea", "b1", {evidence:{proofHash}});
+  await add("cal", "c1");
+  // Ann adds another price on the kettle with the proof Bea sent: a copy, added after her price that counts.
+  await add("ann", "a2", {evidence:{proofHash}});
+  const answer = await you("ann");
+  assert.deepEqual(answer, {stickers:["first-price", "three-shoppers"], did:{kind:"reached", item:thread, title:kettle}, copy:{item:thread, title:kettle}});
+  const seen = youSection(answer);
+  assert.deepEqual([count(seen, "you-sheet"), count(seen, "<figure"), count(seen, "mk-circle"), count(seen, "you-did")], [1, 2, 1, 1]);
+  assert.equal(plain(seen), words.introSome + "Your first price" + "One of an item's first 3 shoppers" + firstThree() + " " + copied() + words.note);
+});
+
+test("a price from the list of stores replaced by a copy: the copy is named, and the sentence is about the newest price that counts", async t => {
+  const {you, add, publish} = setup(t);
+  // The three store-list prices must land in one clock window, a day long for this kind of item. Keep clear of its end.
+  const WINDOW = 1440*60000, left = WINDOW - Date.now() % WINDOW;
+  if (left < 5000) await new Promise(done => setTimeout(done, left + 50));
+  const proofHash = "9".repeat(64);
+  // Each write is a few milliseconds after the one before, so each store-list price is seen later than the last.
+  const store = await publish("ann", food, "tap-1");
+  await pause();
+  const typed = await add("ann", "a1");
+  await pause();
+  await add("bea", "b1", {title:"Example mug", evidence:{proofHash}});
+  await pause();
+  // The store-list item again, seen later, with the proof Bea sent: the site rewrites Ann's price there as a copy.
+  assert.equal(await publish("ann", food, "tap-2", {proofHash}), store);
+  assert.deepEqual(await you("ann"), {stickers:["first-price"], did:{kind:"short", item:typed, title:kettle, needed:2}, copy:{item:store, title:food.offer}});
+  await pause();
+  // A third time, seen later again, with no proof: the price counts again, and it is the newest.
+  assert.equal(await publish("ann", food, "tap-3"), store);
+  assert.deepEqual(await you("ann"), {stickers:["first-price"], did:{kind:"short", item:store, title:food.offer, needed:2}});
 });
 
 test("a price with no received time is older than any price that has one", async t => {
@@ -405,7 +470,7 @@ test("nothing about stickers reaches anything another person can load, and the a
       const reply = await call(path, {code:viewer});
       assert.equal(reply.status, 200, path);
       assert.ok(!/sticker|first-price|three-shoppers/i.test(reply.text), path);
-      assert.ok(!/"(?:you|did)"\s*:/.test(reply.text), path);
+      assert.ok(!/"(?:you|did|copy)"\s*:/.test(reply.text), path);
     }
   }
   const mine = await call("/api/community?mode=you", {code:"ann"});
@@ -429,33 +494,44 @@ test("each thing a newest price can do has its own sentence, with at most one ci
   for (const sentence of [reached, two, one]) assert.equal(count(sentence, "mk-circle"), 1);
   const added = didSentence(did("added"));
   assert.equal(plain(added), "Your newest price is on Example kettle. Thank you for adding it.");
-  // A copy of another shopper's proof has its own sentence and no circle: no number mattered.
-  const copy = didSentence(did("copy"));
-  assert.equal(plain(copy), "Your newest price, on Example kettle, came with the same proof another shopper had already sent, so it doesn't count toward a sticker.");
+  // Beside a line about a copy added after it, the thank-you sentence says which price it means. No circle.
+  const addedBesideCopy = didSentence(did("added"), true);
+  assert.equal(plain(addedBesideCopy), "Your newest price that counts toward a sticker is on Example kettle. Thank you for adding it.");
+  assert.ok(!addedBesideCopy.includes("mk-circle"));
+  // The other sentences name an item and say nothing about "newest", so they are the same either way.
+  for (const each of [did("reached"), did("short", {needed:2}), did("short", {needed:1})]) assert.equal(didSentence(each, true), didSentence(each));
+  // A copy of another shopper's proof has its own line and no circle: no number mattered.
+  const copy = copySentence({item:"abc123", title:kettle});
+  assert.equal(plain(copy), "The price you added most recently, on Example kettle, came with the same proof another shopper had already sent, so it doesn't count toward a sticker.");
   assert.equal(plain(copy), copied());
   assert.ok(!copy.includes("mk-circle"));
-  // No circle without a number that mattered: the plain sentence, an odd answer, or nothing at all.
-  for (const sentence of [added, didSentence(did("short", {needed:0})), didSentence(did("short", {needed:3})), didSentence(did("short", {needed:"2"})), didSentence(did("something-new"))]) {
+  for (const nothing of [null, undefined, {}, {item:"abc123"}, {item:"abc123", title:"  "}, {title:kettle}, {item:7, title:kettle}])
+    assert.equal(copySentence(nothing), "");
+  // No circle without a number that mattered: the plain sentence, an odd answer, or nothing at all. "copy" is no
+  // longer a kind, so it gets the plain sentence too.
+  for (const sentence of [added, didSentence(did("short", {needed:0})), didSentence(did("short", {needed:3})), didSentence(did("short", {needed:"2"})),
+    didSentence(did("something-new")), didSentence(did("copy"))]) {
     assert.equal(plain(sentence), "Your newest price is on Example kettle. Thank you for adding it.");
     assert.ok(!sentence.includes("mk-circle"));
   }
   for (const nothing of [null, undefined, {}, {kind:"reached", item:"abc123"}, {kind:"reached", item:"abc123", title:"  "}, {kind:"reached", title:kettle}])
     assert.equal(didSentence(nothing), "");
   // The item's name opens the item.
-  for (const sentence of [reached, copy]) assert.ok(sentence.includes('<a href="/?item=abc123" data-act="detail" data-id="abc123">Example kettle</a>'));
+  for (const sentence of [reached, addedBesideCopy, copy]) assert.ok(sentence.includes('<a href="/?item=abc123" data-act="detail" data-id="abc123">Example kettle</a>'));
 });
 
 test("an item name typed by a shopper is shown as text, never run as markup", () => {
   const nasty = '<img src=x onerror=alert(1)> & "quotes" \'here\'';
-  for (const kind of ["reached", "short", "added", "copy"]) {
-    const sentence = didSentence(did(kind, {title:nasty, needed:2}));
+  const sentences = [...["reached", "short", "added"].map(kind => didSentence(did(kind, {title:nasty, needed:2}))),
+    didSentence(did("added", {title:nasty}), true), copySentence({item:"abc123", title:nasty})];
+  for (const sentence of sentences) {
     assert.ok(!/<img|onerror=alert\(1\)>|"quotes"/.test(sentence), sentence);
     assert.ok(sentence.includes("&lt;img src=x onerror=alert(1)&gt; &amp; &quot;quotes&quot; &#39;here&#39;"));
     assert.ok(plain(sentence).includes(nasty));
   }
   // An item id that isn't a plain id is never put in a link.
-  const odd = didSentence(did("added", {item:'x" onclick="alert(1)'}));
-  assert.ok(!odd.includes("<a") && !odd.includes("onclick"));
+  for (const odd of [didSentence(did("added", {item:'x" onclick="alert(1)'})), copySentence({item:'x" onclick="alert(1)', title:kettle})])
+    assert.ok(!odd.includes("<a") && !odd.includes("onclick"), odd);
   const section = youSection({stickers:['"><script>alert(1)</script>'], did:did("added", {title:"<script>alert(2)</script>"})});
   assert.ok(!section.includes("<script"));
 });
@@ -467,7 +543,8 @@ test("no stickers means no sheet and no pictures: nothing that looks like an emp
   assert.ok(empty.includes('data-act="check"'));
   assert.ok(!empty.includes(words.note));
   // Odd answers are read the same way.
-  for (const odd of [null, undefined, {}, {stickers:"first-price"}, {stickers:[], did:{}}, {stickers:["not-a-sticker"], did:null}])
+  for (const odd of [null, undefined, {}, {stickers:"first-price"}, {stickers:[], did:{}}, {stickers:["not-a-sticker"], did:null},
+    {stickers:[], did:null, copy:null}, {stickers:[], did:null, copy:{}}, {stickers:[], did:null, copy:{item:"abc123", title:" "}}])
     assert.equal(youSection(odd), empty);
 });
 
@@ -493,7 +570,9 @@ test("each sticker a shopper has is one upright picture with a label and a descr
 
 test("the page promises nothing it can't know: no counts, scores or locked slots in any of its words", () => {
   const everything = [youBlock(youLoading()), youFailed(), youSection(NONE), youSection({stickers:["first-price", "three-shoppers"], did:did("reached")}),
-    youSection({stickers:[], did:did("copy")}), youSection({stickers:["first-price"], did:did("short", {needed:1})}),
+    youSection({stickers:[], did:null, copy:{item:"abc123", title:kettle}}),
+    youSection({stickers:["first-price"], did:did("added"), copy:{item:"def456", title:"Example mug"}}),
+    youSection({stickers:["first-price"], did:did("short", {needed:1})}),
     youSection({stickers:["first-price"], did:did("short", {needed:2})}), youSection({stickers:["first-price"], did:did("added")}),
     ...Object.values(words), ...Object.values(stickers).map(s => s.label + " " + s.alt)].join(" ");
   assert.ok(!/\b(points?|scores?|levels?|streaks?|badges?|rank|locked|unlock|earn(ed)?|win|prizes?|rewards?|\d+ of \d+)\b/i.test(plain(everything)), plain(everything));
@@ -527,7 +606,8 @@ test("the build ships exactly the four pictures, the underlined headline and the
   for (const {label} of Object.values(stickers)) assert.ok(methods.includes("<strong>" + label + ".</strong>"), label);
   // The methods section holds none of these earlier phrases: a sticker is not a moment, and no more are promised.
   const section = methods.slice(methods.indexOf('<section id="you">'), methods.indexOf("</section>", methods.indexOf('<section id="you">')));
-  for (const gone of ["mark a moment", "exist today", "Helped an item reach", "while more shoppers can still add", "nothing from the You page appears"])
+  for (const gone of ["mark a moment", "exist today", "Helped an item reach", "while more shoppers can still add", "nothing from the You page appears",
+    "one of four things", "If that newest price is marked a copy"])
     assert.ok(section.length > 500 && !section.includes(gone), gone);
   assert.ok(read("check.js").toString().includes("See what your price did"));
   const app = read("app.js").toString();

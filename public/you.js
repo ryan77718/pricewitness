@@ -31,27 +31,36 @@ function itemLink(did) {
   const title = esc(did.title);
   return /^[a-zA-Z0-9-]{1,100}$/.test(did.item) ? `<a href="/?item=${did.item}" data-act="detail" data-id="${did.item}">${title}</a>` : title;
 }
-// One sentence about the shopper's newest price (the one the site received most recently), or "" when there is
-// nothing to say. Each sentence is read against the records as they are now, so none says what a price once did.
-// A number is circled only when it is the count of shoppers that mattered: never a price, a gap or a count of prices.
-export function didSentence(did) {
+// One sentence about the shopper's newest price (of their prices that are not copies, the one the site received
+// most recently), or "" when there is nothing to say. Each sentence is read against the records as they are now, so
+// none says what a price once did. A number is circled only when it is the count of shoppers that mattered: never a
+// price, a gap or a count of prices. `withCopy` is true when the line about a copy shows too: a price was added after
+// the newest one, so the thank-you sentence says which price it means.
+export function didSentence(did, withCopy = false) {
   if (!did || typeof did.title !== "string" || !did.title.trim() || typeof did.item !== "string") return "";
   const item = itemLink(did);
   if (did.kind === "reached") return `You are one of the first ${circled(3)} shoppers with a price on ${item} right now. An item's totals for how people checked can show once it has that many.`;
   if (did.kind === "short" && (did.needed === 1 || did.needed === 2))
     return `${item} needs ${circled(did.needed)} more ${did.needed === 1 ? "shopper" : "shoppers"} before its totals for how people checked can show.`;
-  // The newest price is a copy of another shopper's proof. It counts toward no sticker, so there is no circle.
-  if (did.kind === "copy") return `Your newest price, on ${item}, came with the same proof another shopper had already sent, so it doesn't count toward a sticker.`;
+  if (withCopy) return `Your newest price that counts toward a sticker is on ${item}. Thank you for adding it.`;
   return `Your newest price is on ${item}. Thank you for adding it.`;
 }
+// One line about the price the shopper added most recently, when it is a copy of another shopper's proof, or "".
+// It counts toward no sticker, so there is no circle.
+export function copySentence(copy) {
+  if (!copy || typeof copy.title !== "string" || !copy.title.trim() || typeof copy.item !== "string") return "";
+  return `The price you added most recently, on ${itemLink(copy)}, came with the same proof another shopper had already sent, so it doesn't count toward a sticker.`;
+}
 
-// The section once the server has answered. `you` is {stickers:[ids], did}.
-// With no stickers there is no sheet at all: an empty sheet would look like slots waiting to be filled.
-// A shopper whose only prices are copies has no stickers and a sentence: no sheet, and not the "no prices" line.
+// The section once the server has answered. `you` is {stickers:[ids], did}, with `copy` as well only when the price
+// added most recently is a copy. With no stickers there is no sheet at all: an empty sheet would look like slots
+// waiting to be filled. The sentence and the line about a copy share one box, the sentence first.
+// A shopper whose only prices are copies has no stickers and the line about a copy: no sheet, and not the "no prices" line.
 export function youSection(you) {
   const sent = Array.isArray(you?.stickers) ? you.stickers : [];
   const shown = Object.keys(stickers).filter(id => sent.includes(id));
-  const sentence = didSentence(you?.did);
+  const copyLine = copySentence(you?.copy);
+  const sentence = [didSentence(you?.did, !!copyLine), copyLine].filter(Boolean).join(" ");
   const hasPrice = shown.length > 0 || !!sentence;
   const figures = shown.map(id => {
     const s = stickers[id];

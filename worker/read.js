@@ -295,10 +295,14 @@ async function readYou(db, owner) {
   // at YOU_SHOPPERS, which is all the rules below need.
   const upTo = extra => `(SELECT COUNT(*) FROM (SELECT DISTINCT o.owner FROM observations o
     WHERE o.thread=m.thread AND NOT ${copiedSQL("o")}${extra} LIMIT ${YOU_SHOPPERS}))`;
-  const [latest, counted] = await db.batch([
-    // This shopper's newest price, whether or not it counts.
-    db.prepare(`SELECT o.thread, t.title, ${copiedSQL("o")} AS copied FROM observations o JOIN threads t ON t.id=o.thread
-      WHERE o.owner=? ORDER BY ${received} DESC, o.rowid DESC LIMIT 1`).bind(owner),
+  // The one price of this shopper's that the site received most recently, among all of them or only those `only` keeps.
+  const lastOf = only => db.prepare(`SELECT o.thread, t.title, ${copiedSQL("o")} AS copied FROM observations o JOIN threads t ON t.id=o.thread
+      WHERE o.owner=?${only} ORDER BY ${received} DESC, o.rowid DESC LIMIT 1`).bind(owner);
+  const [latest, latestCounted, counted] = await db.batch([
+    // The price this shopper added most recently, whether or not it counts.
+    lastOf(""),
+    // Their newest price: of their prices that are not copies, the one received most recently.
+    lastOf(` AND NOT ${copiedSQL("o")}`),
     // One row per item this shopper has a counted price on. A copy of another shopper's proof is not a counted price,
     // the same rule as `shoppers` in metricsSQL, so the You page always agrees with the item page. Copies are left
     // out here, so an item where this shopper has only a copy can never give a sticker.
@@ -308,16 +312,16 @@ async function readYou(db, owner) {
         WHERE o.owner=? AND NOT ${copiedSQL("o")} GROUP BY o.thread ORDER BY got DESC, top DESC LIMIT ?) m
       JOIN threads t ON t.id=m.thread`).bind(owner, owner, YOU_ITEMS)
   ]);
-  const newest = latest.results[0], rows = counted.results;
+  const last = latest.results[0], newest = latestCounted.results[0], rows = counted.results;
   // No prices at all: never added one, or removed every one.
-  if (!newest) return none;
+  if (!last) return none;
   // Among the first three different shoppers still on an item that has at least three.
   const reached = row => row.shoppers >= YOU_SHOPPERS && row.ahead < YOU_SHOPPERS;
   const stickers = rows.length ? ["first-price"] : [];
   if (rows.some(reached)) stickers.push("three-shoppers");
-  // One sentence about the newest price. A copy counts toward nothing, and that is all the sentence says.
-  const did = {kind:newest.copied ? "copy" : "added", item:newest.thread, title:newest.title};
-  const row = !newest.copied && rows.find(r => r.thread === newest.thread);
+  // One sentence about the newest price, which is never a copy. A shopper whose prices are all copies has none.
+  const did = newest ? {kind:"added", item:newest.thread, title:newest.title} : null;
+  const row = newest && rows.find(r => r.thread === newest.thread);
   if (row) {
     // "Needs more shoppers" is said only while the item's clock window is still running. A typed comparison or a
     // price check has no window. (A closed window can still take a late price for 24 hours, feeds.js, so it may
@@ -326,7 +330,9 @@ async function readYou(db, owner) {
     if (reached(row)) did.kind = "reached";
     else if (row.shoppers < YOU_SHOPPERS && running) Object.assign(did, {kind:"short", needed:YOU_SHOPPERS - row.shoppers});
   }
-  return {stickers, did};
+  // Only when the price added most recently is a copy does the answer name it, so the page can say it counts toward
+  // nothing. Otherwise there is no `copy` key at all, and the empty answer stays exactly as above.
+  return last.copied ? {stickers, did, copy:{item:last.thread, title:last.title}} : {stickers, did};
 }
 async function communityRead(db,owner,url) {
   const p=new URL(url).searchParams, mode=p.get("mode");
