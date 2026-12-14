@@ -5,7 +5,7 @@ import {markets,windowLabel} from "./markets.js";
 import {mountPricePlot} from "./price-plot.js";
 import {evidenceFields,readEvidence,evidenceBadges,evidenceSummary} from "./evidence-form.js";
 import {testCode} from "./evidence.js";
-import {createCheck,speakUpLine} from "./check.js";
+import {createCheck,speakUpLine,addOutcome,addWords} from "./check.js";
 import {noticeWords} from "./read-text.js";
 import {send,read} from "./device.js";
 import {youBlock,youLoading,youSection,youFailed} from "./you.js";
@@ -530,7 +530,10 @@ document.addEventListener("submit",async e=>{
         observedAt:values["time"+n]?new Date(values["seen"+n]+"T"+values["time"+n]).toISOString():"",...await readEvidence(form,String(n))});
       const quotes=values.amount2===undefined?[await quote(1)]:[await quote(1),await quote(2)];
       const result=await request(null,{action:"quote",key:formKey,thread:form.dataset.thread||null,title:values.title,merchant:values.merchant,category:values.category,variant:values.variant,currency:values.currency,alias:values.alias,campaign:values.campaign||"",quotes});
-      await Promise.all([refresh(),refreshFeature()]);await openDetail(result.thread);toast("Your price was added.");
+      // Nothing kept: say so, with a new key, so pressing again is a new add, never a replay of this one.
+      const outcome=addOutcome(result.kept,quotes.length);
+      if(!outcome.added){formKey=crypto.randomUUID();error.textContent=outcome.message;return}
+      await Promise.all([refresh(),refreshFeature()]);await openDetail(result.thread);toast(outcome.all?"Your price was added.":addWords.oneOfTwo);
     } else {
       const id=activeItem.id;
       await request(null,{action:"comment",key:formKey,thread:id,body:values.body,alias:savedAlias()});

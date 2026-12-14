@@ -1,6 +1,7 @@
 import {markets,marketLabel,usesOrigin,usesDestination,needsBranch} from "./markets.js";
 import {evidenceFields,readEvidence} from "./evidence-form.js";
 import {send,read} from "./device.js";
+import {addOutcome} from "./check.js";
 
 function currentTest(){try{return sessionStorage.getItem("pricewitness-test")||""}catch{return ""}}
 
@@ -62,7 +63,8 @@ export function createFeedPanel({dialog,show,field,button,h,requireAccess,openRe
        ${locked&&raw.campaign?'<div class="note-box"><strong>Price check '+h(raw.campaign)+'</strong><div>Your price joins this organized test.</div></div>':""}
        <details class="add-details"><summary>Add details <span class="form-note">(optional: they make your price more useful)</span></summary><div class="field-set">${details}</div></details>
        ${errorBox}<div class="form-actions">${back()}<button type="submit" class="primary">${posting?"Add price":"Connect"}</button></div></form>`,"market");
-    const form=dialog.querySelector("form"),key=crypto.randomUUID();
+    const form=dialog.querySelector("form");
+    let key=crypto.randomUUID();
     if(!locked) form.elements.fulfillment.onchange=()=>{
       Object.assign(spec,Object.fromEntries(new FormData(form)));
       form.querySelector("#feed-area").innerHTML=formFields(spec);
@@ -80,6 +82,11 @@ export function createFeedPanel({dialog,show,field,button,h,requireAccess,openRe
         if(posting && !Number.isFinite(seen.getTime())) throw Error("Check the time you saw the price.");
         if(posting) Object.assign(data,{eventId:key,cents:Math.round(Number(values.amount)*100),observedAt:seen.toISOString()},await readEvidence(form));
         const response=await api(data);
+        if(posting){
+          // The site didn't keep this price: say so, with a new key, so pressing again is a new add, never a replay.
+          const outcome=addOutcome(response.kept,1);
+          if(!outcome.added){key=crypto.randomUUID();out.textContent=outcome.message;return;}
+        }
         if(!visible(form))return;
         if(posting) await openResult(response.thread);
         else connectionReady(response.token,spec.provider);

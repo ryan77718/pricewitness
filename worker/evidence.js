@@ -75,6 +75,18 @@ async function recordFingerprint(r) {
     r.evidence.notice, r.evidence.noticeText, canonicalConditions(r.evidence.conditions), r.evidence.shopperState,
     r.observed, r.evidence.proofHash, r.campaign, r.tier, r.received]));
 }
+// What the site holds in a price's place, read right after an add, for the reply's "kept" (public/check.js shows it):
+// "yes" this price; "copy" this price, marked a copy (level 0 with a fingerprint, as copiedSQL in read.js);
+// "other" a different price from this shopper, added before; "no" nothing. The place is the row the add writes:
+// the request's own details, with the stored row's level, time and salt, give the stored fingerprint only if the
+// stored price is this one. Works on a fresh object, so entry is not changed.
+async function keptState(db, entry) {
+  const row = await db.prepare("SELECT tier,proof_hash,received_at,record_hash,record_salt FROM observations WHERE id=?").bind(entry.id).first();
+  if (!row) return "no";
+  const hash = await recordFingerprint({...entry, tier: row.tier, received: row.received_at, salt: row.record_salt});
+  if (hash !== row.record_hash) return "other";
+  return row.tier === 0 && row.proof_hash != null ? "copy" : "yes";
+}
 // Columns and values shared by every observation insert.
 function evidenceColumns(r) {
   const e = r.evidence;

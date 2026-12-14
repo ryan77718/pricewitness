@@ -68,9 +68,11 @@ async function recordLocalPrice(db, owner, spec, context, data, feed=null) {
   const campaign=feed ? feed.campaign||"" : testCode(data.campaign);
   if(campaign===null) throw new InputError("Use 2 to 40 letters, numbers or dashes for the price check code.");
   const fingerprint=await hashText(JSON.stringify([cents,observed,spec,context,evidence,campaign]));
-  function receipt(row) {
+  // The reply says what the site holds in this price's place (keptState in evidence.js), read after the write.
+  async function receipt(row) {
     if (row.fingerprint!==fingerprint) throw new InputError("This event ID already has a different price or time.",409);
-    return {thread:row.thread};
+    const id=await hashText(JSON.stringify(["local-sighting",owner,row.thread]));
+    return {thread:row.thread,kept:[await keptState(db,{id,thread:row.thread,cents,evidence,campaign,observed})]};
   }
   const previous=db.prepare("SELECT fingerprint,thread FROM local_price_events WHERE source=? AND event_id=?").bind(source,eventId);
   const prior=await previous.first();

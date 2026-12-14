@@ -163,6 +163,7 @@ async function write(db,owner,b){
   }
   if(!Array.isArray(b.quotes)||b.quotes.length<1||b.quotes.length>2)throw new InputError("Enter one or two price sightings.");
   await checkPriceLimit(db,owner,b.quotes.length,b.quotes.map((_,i)=>id+"-"+i));
+  const records=[];
   for(const [i,q] of b.quotes.entries()){
     if(!q||!Number.isSafeInteger(q.cents)||q.cents<0||q.cents>99999999999)throw new InputError("Enter a valid price.");
     if(typeof q.seen!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(q.seen)||Number.isNaN(Date.parse(q.seen))||new Date(q.seen).toISOString().slice(0,10)!==q.seen||q.seen>new Date(Date.now()+86400000).toISOString().slice(0,10))throw new InputError("Enter the date you saw this price.");
@@ -174,11 +175,14 @@ async function write(db,owner,b){
     const evidence=evidenceInput(q),record={id:id+"-"+i,thread:t,cents:q.cents,evidence,campaign,
       observed:observed||q.seen,tier:await proofLevel(db,owner,evidence.proofHash,1),received:now};
     record.hash=await recordFingerprint(record);
+    records.push(record);
     batch.push(db.prepare("INSERT OR IGNORE INTO observations(id,thread,owner,alias,cents,context,seen,observed_at,"+evidenceColumnNames+") VALUES("+Array(22).fill("?").join()+")")
       .bind(record.id,t,owner,alias,q.cents,field(q.context,180,"price details",true),q.seen,observed,...evidenceColumns(record)));
     batch.push(logEvidence(db,record.id));
   }
-  await db.batch(batch);return {thread:t};
+  await db.batch(batch);
+  // What the site holds in each price's place, in the order sent (keptState in evidence.js).
+  return {thread:t,kept:await Promise.all(records.map(r=>keptState(db,r)))};
 }
 export async function communityApi(request,env){
   try{

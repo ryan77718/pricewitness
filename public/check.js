@@ -47,6 +47,33 @@ export function speakUpLine(s) {
   return (did.length ? "So far, " + did.join(", ") + "." : "") + (got.length ? (did.length ? " " : "") + "What happened: " + got.join(", ") + "." : "");
 }
 
+// What the screen says after an add. The server's reply holds "kept", one word per price sent, in the order sent
+// (keptState in worker/evidence.js): "yes" or "copy" when the site holds that price, "other" when it holds a price
+// this shopper added there before, "no" when it holds nothing there.
+export const addWords = {
+  kept: "Your price is on the site now. You can remove it from My prices at any time.",
+  copy: "Your price is on the site now. It came with the same proof another shopper had already sent, so price checks leave it out. You can remove it from My prices at any time.",
+  oneOfTwo: "Only one of your two prices was added.",
+  other: "Not added. The site kept the price you added here before. To add this one instead, remove that one in My prices, then add it again.",
+  none: "Not added. Please try again."
+};
+// Never "added" unless the reply says so: a missing, short or unknown "kept" counts as "no" for that price.
+// Added: first is the first kept price (an index into the prices sent), copy whether it is marked a copy, all whether
+// every price sent was kept. Not added: the message to show where errors show.
+export function addOutcome(kept, sent) {
+  const states = Array.from({length:sent}, (_, i) => Array.isArray(kept) && ["yes","copy","other","no"].includes(kept[i]) ? kept[i] : "no");
+  const held = state => state === "yes" || state === "copy";
+  const first = states.findIndex(held);
+  if (first < 0) return {added:false, message:states.includes("other") ? addWords.other : addWords.none};
+  return {added:true, first, copy:states[first] === "copy", all:states.every(held)};
+}
+// The line under "Added. Thank you.": the price the site kept when the shopper has since typed another one,
+// otherwise whether the kept price is marked a copy.
+export function addedNote({copy, addedCents, cents}, format) {
+  if (addedCents !== cents) return "You added " + format(addedCents) + ". The price above is only on your device. To change what you added, remove it in My prices, then check again.";
+  return copy ? addWords.copy : addWords.kept;
+}
+
 export function createCheck({dialog,show,h,request,requireAccess,openDetail,openYou,startNew,afterAdd,toast}) {
   let generation = 0, current = null, lastFind = null;
   const live = element => dialog.open && !!element && dialog.contains(element);
@@ -354,8 +381,7 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
     const {stats} = current;
     if (stats.examples) return `<section class="answer-part"><p class="note-box">This is example data, so prices can't be added here. <button type="button" class="text-btn" data-check="find">Look up the real thing</button> to check a real price.</p></section>`;
     if (current.added) return `<section class="answer-part add-part is-added" role="status"><h3>${icon("check",16)} Added. Thank you.</h3>
-      <p class="part-sub">${current.addedCents !== current.cents ? "You added " + h(formatter(stats.currency)(current.addedCents)) + ". The price above is only on your device. To change what you added, remove it in My prices, then check again." :
-        "Your price now helps the next person who checks. You can remove it from My prices at any time."}</p>
+      <p class="part-sub">${h(addedNote(current, formatter(stats.currency)))}</p>
       <button type="button" class="text-btn" data-check="you">See what your price did</button></section>`;
     return `<section class="answer-part add-part"><h3>Help the next person <small>(optional)</small></h3>
       <p class="part-sub">Add your price to this comparison. Your name isn't shown.</p>
@@ -397,6 +423,8 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
     // One key per add, kept for retries, so a retry never adds twice and a later add is never mistaken for a retry.
     c.addKey ??= crypto.randomUUID();
     try {
+      // What the site holds in each price's place, from its reply (addOutcome).
+      let kept = [];
       if (stats.offer_spec) {
         for (const [i,p] of prices.entries()) {
           const response = await send("/api/feeds",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"publish",
@@ -404,19 +432,32 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
             conditions:p.conditions,shopperState:c.state,...(p.evidence || {})})});
           const body = await response.json().catch(() => ({}));
           if (!response.ok) throw Error(body.error || "Couldn't add your price. Try again.");
+          kept.push(body.kept?.[0]);
         }
       } else {
         // Always anonymous, as the screen says, whatever name is saved for posts.
-        await request(null,{action:"quote",key:c.addKey,thread:stats.id,alias:"",
-          quotes:prices.map(p => ({cents:p.cents,context:"",seen:localDay(p.at),observedAt:p.at.toISOString(),conditions:p.conditions,shopperState:c.state,...(p.evidence || {})}))});
+        ({kept} = await request(null,{action:"quote",key:c.addKey,thread:stats.id,alias:"",
+          quotes:prices.map(p => ({cents:p.cents,context:"",seen:localDay(p.at),observedAt:p.at.toISOString(),conditions:p.conditions,shopperState:c.state,...(p.evidence || {})}))}));
+      }
+      const outcome = addOutcome(kept, prices.length);
+      // Nothing kept: no "Added", and a new key, so pressing again is a new add, never a replay of this one.
+      if (!outcome.added) {
+        c.addKey = null;
+        button.disabled = false;
+        if (current === c && live(error)) error.insertAdjacentHTML("beforeend",'<p class="error-text">' + h(outcome.message) + "</p>");
+        else toast(outcome.message);
+        return;
       }
       remember(STATE_KEY,c.state);
       c.addKey = null;
-      if (!c.added) c.addedCents = prices[0].cents;
+      if (!c.added) {
+        c.addedCents = prices[outcome.first].cents;
+        c.copy = outcome.copy;
+      }
       c.added = true;
       if (current === c) renderAnswer();
       afterAdd();
-      toast(prices.length > 1 ? "Both prices added. Thank you." : "Your price was added. Thank you.");
+      toast(!outcome.all ? addWords.oneOfTwo : prices.length > 1 ? "Both prices added. Thank you." : "Your price was added. Thank you.");
     } catch (e) {
       button.disabled = false;
       if (current === c && live(error)) error.insertAdjacentHTML("beforeend",'<p class="error-text">' + h(e.message) + "</p>");
