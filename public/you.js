@@ -10,13 +10,13 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;",
 // Only the stickers listed here are ever shown, in this order. An id the page doesn't know is skipped.
 export const stickers = {
   "first-price": {src:"/sticker-first-price.png", label:"Your first price", alt:"A smiling price tag with a check mark beside it"},
-  "three-shoppers": {src:"/sticker-three-shoppers.png", label:"Helped an item reach 3 shoppers", alt:"Three smiling shopping bags side by side"}
+  "three-shoppers": {src:"/sticker-three-shoppers.png", label:"One of an item's first 3 shoppers", alt:"Three smiling shopping bags side by side"}
 };
 export const words = {
   heading: "Your stickers",
-  introSome: "Thank-you stickers for the moments your prices mattered. Only you can see them.",
-  introNone: "Thank-you stickers for the moments your prices mattered will show up here. Only you can see them.",
-  empty: "You haven't added a price from this browser yet.",
+  introSome: "Thank-you stickers for what your prices do on the site. Only you can see them.",
+  introNone: "Thank-you stickers for what your prices do on the site will show up here. Only you can see them.",
+  empty: "No prices on the site are linked to this browser right now.",
   emptyButton: "Check a price",
   note: "This page lives in this browser. If you clear this site's data or switch devices, it starts fresh.",
   loading: "Loading your stickers…",
@@ -31,19 +31,23 @@ function itemLink(did) {
   const title = esc(did.title);
   return /^[a-zA-Z0-9-]{1,100}$/.test(did.item) ? `<a href="/?item=${did.item}" data-act="detail" data-id="${did.item}">${title}</a>` : title;
 }
-// One sentence about what the shopper's newest price did, or "" when there is nothing to say.
+// One sentence about the shopper's newest price (the one the site received most recently), or "" when there is
+// nothing to say. Each sentence is read against the records as they are now, so none says what a price once did.
 // A number is circled only when it is the count of shoppers that mattered: never a price, a gap or a count of prices.
 export function didSentence(did) {
   if (!did || typeof did.title !== "string" || !did.title.trim() || typeof did.item !== "string") return "";
   const item = itemLink(did);
-  if (did.kind === "reached") return `Your price helped ${item} reach ${circled(3)} shoppers, so its totals can now show.`;
+  if (did.kind === "reached") return `You are one of the first ${circled(3)} shoppers with a price on ${item} right now. An item's totals can show once it has that many.`;
   if (did.kind === "short" && (did.needed === 1 || did.needed === 2))
     return `${item} needs ${circled(did.needed)} more ${did.needed === 1 ? "shopper" : "shoppers"} before its totals can show.`;
+  // The newest price is a copy of another shopper's proof. It counts toward no sticker, so there is no circle.
+  if (did.kind === "copy") return `Your newest price, on ${item}, came with the same proof another shopper had already sent, so it doesn't count toward a sticker.`;
   return `Your newest price is on ${item}. Thank you for adding it.`;
 }
 
 // The section once the server has answered. `you` is {stickers:[ids], did}.
 // With no stickers there is no sheet at all: an empty sheet would look like slots waiting to be filled.
+// A shopper whose only prices are copies has no stickers and a sentence: no sheet, and not the "no prices" line.
 export function youSection(you) {
   const sent = Array.isArray(you?.stickers) ? you.stickers : [];
   const shown = Object.keys(stickers).filter(id => sent.includes(id));
@@ -60,7 +64,9 @@ export function youSection(you) {
       `<p class="side-sub">${esc(words.empty)}</p><div class="detail-tools"><button type="button" data-act="check" class="small-btn">${esc(words.emptyButton)}</button></div>`);
 }
 export const youLoading = () => `<p class="side-sub">${esc(words.loading)}</p>`;
-// "Try again" opens the You page again.
-export const youFailed = () => `<p class="side-sub">${esc(words.failed)} <button type="button" data-act="profile" class="text-btn">${esc(words.retry)}</button></p>`;
+// "Try again" reads the stickers again and refills only this section (retryYou in app.js); the rest of the dialog,
+// including a name being typed, is left alone.
+export const youFailed = () => `<p class="side-sub">${esc(words.failed)} <button type="button" data-act="you-retry" class="text-btn">${esc(words.retry)}</button></p>`;
 // The heading and the place the section is filled in. The dialog shows this at once, with the loading words.
-export const youBlock = inner => `<h3>${esc(words.heading)}</h3><div id="you-stickers" aria-live="polite">${inner}</div>`;
+// The section can take keyboard focus (tabindex -1), so focus has somewhere to go when "Try again" is replaced.
+export const youBlock = inner => `<h3>${esc(words.heading)}</h3><div id="you-stickers" tabindex="-1" aria-live="polite">${inner}</div>`;

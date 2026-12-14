@@ -338,6 +338,10 @@ async function profile() {
   show("You",youBlock(youLoading())+'<h3>Your prices and saved items</h3><div class="detail-tools">'+button("mine","My prices","small-btn")+button("saved","Saved","small-btn")+'</div>'+
     '<h3>Your name on posts</h3><p>Pick the name shown next to your comments. Leave it blank to stay anonymous. Prices you add from a price check are always anonymous.</p><form id="profile-form">'+field("Name to show (saved on this device)","alias",{max:32,required:false,value:savedAlias(),placeholder:"Anonymous shopper"})+'<div class="form-actions"><button type="submit" class="primary">Save</button></div></form>'+
     '<h3>For organizers and regular reporters</h3><p>Connect an app or the browser helper to add prices as you shop.</p><div class="detail-tools">'+button("feeds","Connect an app","small-btn")+'</div>',"you");
+  await fillYou();
+}
+// Reads the stickers and fills the "Your stickers" part, and nothing else in the dialog.
+async function fillYou() {
   const stamp=detailRequest,block=$("#you-stickers");
   let content;
   try {
@@ -347,6 +351,16 @@ async function profile() {
   } catch {content=youFailed()}
   if(stamp!==detailRequest||!dialog.open||mode!=="you"||!block.isConnected)return;
   block.innerHTML=content;
+}
+// "Try again", shown when the stickers couldn't load. It refills only that part: the dialog is not redrawn, so a
+// name being typed stays and nothing scrolls. The button it replaces had focus, so focus moves to the part itself.
+async function retryYou() {
+  const block=$("#you-stickers");
+  if(mode!=="you"||!block)return;
+  const inside=block.contains(document.activeElement);
+  block.innerHTML=youLoading();
+  if(inside)block.focus({preventScroll:true});
+  await fillYou();
 }
 function field(label,name,opts={}){const {type="text",value="",placeholder="",max=100,required=true,extra=""}=opts;return '<label class="field">'+h(label)+'<input type="'+type+'" name="'+name+'" '+(required?"required ":"")+'maxlength="'+max+'" value="'+h(value)+'" placeholder="'+h(placeholder)+'" '+extra+'></label>'}
 function select(label,name,arr,selected){return '<label class="field">'+h(label)+'<select name="'+name+'">'+arr.map(c=>'<option '+(c===selected?"selected":"")+'>'+h(c)+'</option>').join("")+'</select></label>'}
@@ -441,6 +455,7 @@ document.addEventListener("click",async e=>{
         await openDetail(b.dataset.thread,"comments");toast("Thanks. The comment was reported.");return;
       }
       case "profile":return await profile();
+      case "you-retry":return await retryYou();
       case "feeds":return feedPanel.open();
       case "connect-offer":return feedPanel.compose(JSON.parse(t.offer_spec),"connect",true);
       case "category":{
