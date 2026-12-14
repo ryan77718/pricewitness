@@ -207,3 +207,14 @@ test("made-up stores are known only inside the tests: the site's list and the bu
     assert.deepEqual([response.status,(await response.json()).error],[400,"Choose a supported app."],name);
   }
 });
+test("a store name sent as a list is refused, and no connection is stored",async t=>{
+  const {DB,call}=setup(t);
+  for(const provider of [["Example Ride App"],[["Example Ride App"]]]){
+    const spec={...ride,provider};
+    const connected=await call("/api/feeds",{owner:"a",body:{action:"connect",spec,context:"No promotion"}});
+    assert.deepEqual([connected.status,connected.error],[400,"Choose a supported app."]);
+    const published=await call("/api/feeds",{owner:"a",body:{action:"publish",spec,context:"",eventId:"list-name",cents:100,observedAt:new Date().toISOString()}});
+    assert.deepEqual([published.status,published.error],[400,"Choose a supported app."]);
+  }
+  assert.equal((await DB.prepare("SELECT COUNT(*) AS n FROM price_feeds").first()).n,0);
+});

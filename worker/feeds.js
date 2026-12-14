@@ -3,7 +3,7 @@ async function hashText(value) {
   return Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,"0")).join("");
 }
 function validateSpec(raw) {
-  if (!raw || !Object.hasOwn(markets,raw.provider)) throw new InputError("Choose a supported app.");
+  if (!raw || typeof raw.provider!=="string" || !Object.hasOwn(markets,raw.provider)) throw new InputError("Choose a supported app.");
   const provider=raw.provider, policy=markets[provider];
   if (!policy.modes.includes(raw.fulfillment)) throw new InputError("Choose how the offer is fulfilled.");
   // Profiles marked variantOptional (everyday goods) and extras marked optional (barcodes) may be left blank; blank is stored as "".
