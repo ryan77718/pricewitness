@@ -51,10 +51,10 @@ export function speakUpLine(s) {
 // (keptState in worker/evidence.js): "yes" or "copy" when the site holds that price, "other" when it holds a price
 // this shopper added there before, "no" when it holds nothing there.
 export const addWords = {
-  kept: "Your price is on the site now. You can remove it from My prices at any time.",
-  copy: "Your price is on the site now. It came with the same proof another shopper had already sent, so price checks leave it out. You can remove it from My prices at any time.",
+  kept: "Your price was added to the site. You can remove it from My prices at any time.",
+  copy: "Your price was added to the site. It came with the same proof another shopper had already sent, so price checks leave it out. You can remove it from My prices at any time.",
   oneOfTwo: "Only one of your two prices was added.",
-  other: "Not added. The site kept the price you added here before. To add this one instead, remove that one in My prices, then add it again.",
+  other: "Not added. The site kept the price you added before. To add this one instead, remove that one in My prices, then add it again.",
   none: "Not added. Please try again."
 };
 // Never "added" unless the reply says so: a missing, short or unknown "kept" counts as "no" for that price.
@@ -431,6 +431,8 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
             spec:JSON.parse(stats.offer_spec),context:"",campaign:stats.campaign,eventId:c.addKey + "-" + i,cents:p.cents,observedAt:p.at.toISOString(),
             conditions:p.conditions,shopperState:c.state,...(p.evidence || {})})});
           const body = await response.json().catch(() => ({}));
+          // This key already holds another add of theirs (a lost reply, then a change): not added, and the next press is a new add.
+          if (response.status === 409) {c.addKey = null; throw Error(addWords.none);}
           if (!response.ok) throw Error(body.error || "Couldn't add your price. Try again.");
           kept.push(body.kept?.[0]);
         }

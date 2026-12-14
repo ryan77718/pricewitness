@@ -19,11 +19,11 @@ const food = {provider:"Example Pet Shop", offer:"Example dog food 30 lb", varia
 const ride = {provider:"Example Ride App", offer:"Example ride", variant:"Example station to example terminal", originZip:"28205", destinationZip:"28208", fulfillment:"On demand"};
 const KEPT = ["yes", "copy", "other", "no"];
 // The words as the plan writes them.
-const W2 = "Your price is on the site now. You can remove it from My prices at any time.";
-const W3 = "Your price is on the site now. It came with the same proof another shopper had already sent, so price checks leave it out. You can remove it from My prices at any time.";
+const W2 = "Your price was added to the site. You can remove it from My prices at any time.";
+const W3 = "Your price was added to the site. It came with the same proof another shopper had already sent, so price checks leave it out. You can remove it from My prices at any time.";
 const W4 = "You added $29.99. The price above is only on your device. To change what you added, remove it in My prices, then check again.";
 const W8 = "Only one of your two prices was added.";
-const W9 = "Not added. The site kept the price you added here before. To add this one instead, remove that one in My prices, then add it again.";
+const W9 = "Not added. The site kept the price you added before. To add this one instead, remove that one in My prices, then add it again.";
 const W10 = "Not added. Please try again.";
 // The made-up pet shop compares prices by the UTC day. These times share one day, all in the past 24 hours, safe near midnight.
 const dayStart = Math.floor(Date.now()/86400000)*86400000;
@@ -136,6 +136,8 @@ test("a typed price: the reply says, for each price sent, whether the site kept 
   assert.deepEqual((await quote("ann", "k1", [2999])).kept, ["yes"]);
   // T3: the same add sent again with a changed price. The site keeps the first.
   assert.deepEqual((await quote("ann", "k1", [3100])).kept, ["other"]);
+  // The same key, the same amount, another time: the site keeps the first, and the reply says so.
+  assert.deepEqual((await quote("ann", "k1", [2999], {evidence:{observedAt:new Date(Date.now() - 60000).toISOString()}})).kept, ["other"]);
   assert.deepEqual(stored("ann", one.thread), [2999]);
   // T4: a pair. T9: the same pair sent again with the second price changed.
   assert.deepEqual((await quote("ann", "k2", [2999, 3000])).kept, ["yes", "yes"]);
@@ -202,4 +204,28 @@ test("the line under Added says what the site kept, and the old promise is gone 
   const built = readFileSync(new URL("../dist/static/check.js", import.meta.url), "utf8");
   for (const file of [page, built]) assert.ok(!file.includes("helps the next person who checks"));
   for (const words of [W9, W10]) assert.ok(built.includes(words), words);
+});
+
+// There is no browser in the tests, so this reads each screen's code: it must read the reply before it says the price
+// was added, and a "Not added" must show where errors show, get a new key and stop. Each step must be there, in order.
+test("each screen that adds a price reads the reply first, and after Not added the next press is a new add", () => {
+  const steps = {
+    "check.js": ["if (response.status === 409) {c.addKey = null; throw Error(addWords.none);}", "kept.push(body.kept?.[0]);",
+      "const outcome = addOutcome(kept, prices.length);",
+      "if (!outcome.added) {\n        c.addKey = null;\n        button.disabled = false;\n        if (current === c && live(error)) error.insertAdjacentHTML(\"beforeend\",'<p class=\"error-text\">' + h(outcome.message)",
+      "c.addedCents = prices[outcome.first].cents;", "c.copy = outcome.copy;", "c.added = true;", "toast(!outcome.all ? addWords.oneOfTwo"],
+    "app.js": ["const outcome=addOutcome(result.kept,quotes.length);", "if(!outcome.added){formKey=crypto.randomUUID();error.textContent=outcome.message;return}",
+      "toast(outcome.all?\"Your price was added.\":addWords.oneOfTwo)"],
+    "feed-panel.js": ["const outcome=addOutcome(response.kept,1);", "if(!outcome.added){key=crypto.randomUUID();out.textContent=outcome.message;return;}",
+      "await openResult(response.thread);", "if(posting&&e.status===409){key=crypto.randomUUID();out.textContent=addWords.none}"]
+  };
+  for (const [file, list] of Object.entries(steps)) {
+    const code = readFileSync(new URL("../public/" + file, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+    let from = 0;
+    for (const step of list) {
+      const at = code.indexOf(step, from);
+      assert.ok(at >= 0, file + ": " + step);
+      from = at + step.length;
+    }
+  }
 });

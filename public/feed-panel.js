@@ -1,7 +1,7 @@
 import {markets,marketLabel,usesOrigin,usesDestination,needsBranch} from "./markets.js";
 import {evidenceFields,readEvidence} from "./evidence-form.js";
 import {send,read} from "./device.js";
-import {addOutcome} from "./check.js";
+import {addOutcome,addWords} from "./check.js";
 
 function currentTest(){try{return sessionStorage.getItem("pricewitness-test")||""}catch{return ""}}
 
@@ -10,7 +10,7 @@ export function createFeedPanel({dialog,show,field,button,h,requireAccess,openRe
   async function api(data) {
     const response=data ? await send("/api/feeds",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)}) : await read("/api/feeds",{cache:"no-store"});
     const body=await response.json();
-    if (!response.ok) throw Error(body.error||"Could not reach the feed.");
+    if (!response.ok) throw Object.assign(Error(body.error||"Could not reach the feed."),{status:response.status});
     return body;
   }
   const errorBox='<p class="error-text" role="alert"></p>';
@@ -90,7 +90,11 @@ export function createFeedPanel({dialog,show,field,button,h,requireAccess,openRe
         if(!visible(form))return;
         if(posting) await openResult(response.thread);
         else connectionReady(response.token,spec.provider);
-      } catch(e){out.textContent=e.message} finally{submit.disabled=false}
+      } catch(e){
+        // This key already holds another add of theirs (a lost reply, then a change): not added, and the next press is a new add.
+        if(posting&&e.status===409){key=crypto.randomUUID();out.textContent=addWords.none}
+        else out.textContent=e.message;
+      } finally{submit.disabled=false}
     };
   }
   function connectionReady(token,provider) {
