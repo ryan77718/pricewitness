@@ -45,11 +45,13 @@ export function didSentence(did, withCopy = false) {
   if (withCopy) return `Your newest price that counts toward a sticker is on ${item}. Thank you for adding it.`;
   return `Your newest price is on ${item}. Thank you for adding it.`;
 }
-// One line about the price the shopper added most recently, when it is a copy of another shopper's proof, or "".
+// One line about the shopper's most recently added price that is still on the site, when it is a copy of another
+// shopper's proof, or "". A price added later and then removed is not remembered, so the line never says which
+// price the shopper added last of all.
 // It counts toward no sticker, so there is no circle.
 export function copySentence(copy) {
   if (!copy || typeof copy.title !== "string" || !copy.title.trim() || typeof copy.item !== "string") return "";
-  return `The price you added most recently, on ${itemLink(copy)}, came with the same proof another shopper had already sent, so it doesn't count toward a sticker.`;
+  return `Your most recently added price still on the site, on ${itemLink(copy)}, came with the same proof another shopper had already sent, so it doesn't count toward a sticker.`;
 }
 
 // The section once the server has answered. `you` is {stickers:[ids], did}, with `copy` as well only when the price

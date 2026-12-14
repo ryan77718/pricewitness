@@ -22,7 +22,7 @@ const count = (html, piece) => html.split(piece).length - 1;
 const pause = () => new Promise(done => setTimeout(done, 10));
 // The sentences as a shopper reads them, about the made-up kettle unless another item is named.
 const firstThree = (item=kettle) => "You are one of the first 3 shoppers with a price on " + item + " right now. An item's totals for how people checked can show once it has that many.";
-const copied = (item=kettle) => "The price you added most recently, on " + item + ", came with the same proof another shopper had already sent, so it doesn't count toward a sticker.";
+const copied = (item=kettle) => "Your most recently added price still on the site, on " + item + ", came with the same proof another shopper had already sent, so it doesn't count toward a sticker.";
 
 function setup(t) {
   const DB = localDatabase(":memory:");
@@ -347,6 +347,24 @@ test("the newest price is the newest one that counts: a later copy never moves t
   assert.equal(plain(youSection(after)), words.introSome + "Your first price" + "Your newest price is on Example kettle. Thank you for adding it." + words.note);
 });
 
+test("after a later price is removed, the line about a copy is about the most recently added price still on the site", async t => {
+  const {you, add, remove} = setup(t);
+  const proofHash = "8".repeat(64);
+  // Eve sends a proof on the mug, then Ann sends the same proof there: a copy, and Ann's only price.
+  const mug = await add("eve", "e1", {title:"Example mug", evidence:{proofHash}});
+  await add("ann", "a1", {title:"Example mug", evidence:{proofHash}});
+  // Ann adds a price on the lamp, then removes it. Nothing is kept about a removed price, so the page cannot know
+  // that the lamp was added after the mug. Its line must not call the mug price the one Ann added most recently.
+  const lamp = await add("ann", "a2", {title:"Example lamp"});
+  assert.deepEqual(await you("ann"), {stickers:["first-price"], did:{kind:"short", item:lamp, title:"Example lamp", needed:2}});
+  await remove("ann", lamp);
+  const answer = await you("ann");
+  assert.deepEqual(answer, {stickers:[], did:null, copy:{item:mug, title:"Example mug"}});
+  const seen = plain(youSection(answer));
+  assert.equal(seen, words.introNone + copied("Example mug") + words.note);
+  assert.ok(seen.includes("still on the site") && !seen.includes("you added most recently"));
+});
+
 test("a copy on the same item as the newest price: the sentence and the line both name it", async t => {
   const {you, add} = setup(t);
   const proofHash = "b".repeat(64);
@@ -502,7 +520,7 @@ test("each thing a newest price can do has its own sentence, with at most one ci
   for (const each of [did("reached"), did("short", {needed:2}), did("short", {needed:1})]) assert.equal(didSentence(each, true), didSentence(each));
   // A copy of another shopper's proof has its own line and no circle: no number mattered.
   const copy = copySentence({item:"abc123", title:kettle});
-  assert.equal(plain(copy), "The price you added most recently, on Example kettle, came with the same proof another shopper had already sent, so it doesn't count toward a sticker.");
+  assert.equal(plain(copy), "Your most recently added price still on the site, on Example kettle, came with the same proof another shopper had already sent, so it doesn't count toward a sticker.");
   assert.equal(plain(copy), copied());
   assert.ok(!copy.includes("mk-circle"));
   for (const nothing of [null, undefined, {}, {item:"abc123"}, {item:"abc123", title:"  "}, {title:kettle}, {item:7, title:kettle}])
@@ -579,6 +597,9 @@ test("the page promises nothing it can't know: no counts, scores or locked slots
   // Nor does any word say what a price once did, or that something has not happened "yet": the page is worked out
   // from today's records, which cannot know either.
   assert.ok(!/\b(helped|reach\w*|haven['’]t|yet|moments?)\b/i.test(plain(everything)), plain(everything));
+  // Nor does any word say which price the shopper added last of all: a price added later and then removed is not
+  // remembered, so the line about a copy speaks only of prices still on the site.
+  assert.ok(!plain(everything).includes("you added most recently"), plain(everything));
   assert.equal(plain(youBlock(youLoading())), "Your stickers" + "Loading your stickers…");
   assert.ok(youBlock("").includes('id="you-stickers" tabindex="-1"'));
   assert.equal(plain(youFailed()), "Your stickers couldn't load. Try again");
