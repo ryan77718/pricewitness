@@ -275,8 +275,43 @@ async function readAnswer(db, owner, id) {
   const people = (await db.prepare("SELECT COUNT(DISTINCT owner) AS n FROM observations WHERE thread=?"+independent).bind(t.id).first()).n;
   return {...answerStats(t, rows, scope), speakup:await speakUpSummary(db, t.id, people)};
 }
+// The private You page (words and markup in public/you.js). It is worked out from the shopper's own prices each
+// time it is asked for: nothing is stored, and the answer holds no price, no date, no count of prices and no shopper id.
+// public/methods.html#you describes these rules in plain words.
+// The same number as MIN_SETUP_SHOPPERS (evidence.js) and SPEAK_MIN_PEOPLE above: how many different shoppers an
+// item needs before its setup totals and speak-up totals can show.
+const YOU_SHOPPERS = 3;
+const YOU_ITEMS = 200;  // Only the items this shopper added to most recently are looked at.
+async function readYou(db, owner) {
+  const none = {stickers:[], did:null};
+  if (!owner) return none;
+  // One row per item this shopper has a counted price on, newest first. A copy of another shopper's proof is not a
+  // counted price, the same rule as `shoppers` in metricsSQL, so the You page always agrees with the item page.
+  // shoppers: different shoppers on the item. ahead: other shoppers whose first counted price there was stored
+  // before this shopper's first one. Both stop counting at YOU_SHOPPERS, which is all the rules below need.
+  const upTo = extra => `(SELECT COUNT(*) FROM (SELECT DISTINCT o.owner FROM observations o
+    WHERE o.thread=m.thread AND NOT ${copiedSQL("o")}${extra} LIMIT ${YOU_SHOPPERS}))`;
+  const rows = await allRows(db.prepare(`SELECT m.thread, t.title, t.period_start, t.period_minutes, t.campaign,
+    ${upTo("")} AS shoppers, ${upTo(" AND o.rowid<m.first AND o.owner<>?")} AS ahead
+    FROM (SELECT o.thread, MAX(o.rowid) AS newest, MIN(o.rowid) AS first FROM observations o
+      WHERE o.owner=? AND NOT ${copiedSQL("o")} GROUP BY o.thread ORDER BY newest DESC LIMIT ?) m
+    JOIN threads t ON t.id=m.thread ORDER BY m.newest DESC`).bind(owner, owner, YOU_ITEMS));
+  if (!rows.length) return none;
+  // Among the first three different shoppers on an item that has at least three.
+  const reached = row => row.shoppers >= YOU_SHOPPERS && row.ahead < YOU_SHOPPERS;
+  const stickers = ["first-price"];
+  if (rows.some(reached)) stickers.push("three-shoppers");
+  // What the newest price did. An item can still take new shoppers if it is a typed comparison or a price check,
+  // or if its clock window is still running; a ride window from yesterday will never get its third shopper.
+  const newest = rows[0], did = {kind:"added", item:newest.thread, title:newest.title};
+  const open = !newest.period_start || !!newest.campaign || Date.parse(newest.period_start) + newest.period_minutes*60000 > Date.now();
+  if (reached(newest)) did.kind = "reached";
+  else if (newest.shoppers < YOU_SHOPPERS && open) Object.assign(did, {kind:"short", needed:YOU_SHOPPERS - newest.shoppers});
+  return {stickers, did};
+}
 async function communityRead(db,owner,url) {
   const p=new URL(url).searchParams, mode=p.get("mode");
+  if(mode==="you") return {you:await readYou(db,owner)};
   if(mode==="answer") return {answer:await readAnswer(db,owner,identifier(p.get("id"))),signedIn:true};
   if(mode==="featured") {
     const live = await allRows(db.prepare(`SELECT t.id,t.title FROM threads t WHERE EXISTS

@@ -334,3 +334,15 @@ body.home .mast .report-btn {display:none}
 .person-check {margin:0 24px 18px;padding:12px;border:1px solid var(--line);border-radius:4px;background:#fafbf6;font-size:13px;color:var(--muted)}
 body > .person-check {position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:8;margin:0;background:#fff;max-width:92vw}
 .person-check p {margin:0 0 8px}
+/* The You page (look C): stickers sit upright on a plain sheet, with no added outline, shadow or tilt.
+   The one hand-drawn mark is the circle round the number that mattered. */
+.you-intro {color:var(--muted)}
+.you-sheet {margin:12px 0 10px;padding:8px 12px 12px;border:1px solid var(--line);border-radius:6px;background:#fbf8ef}
+.you-stickers {display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:16px 10px;margin:8px 0 0}
+.you-sticker {margin:0;text-align:center}
+.you-sticker img {display:block;width:96px;height:96px;margin:0 auto 6px}
+.you-sticker figcaption {font-size:12.5px;line-height:1.3;color:var(--muted)}
+/* Wider line spacing than the rest of the dialog, so the circle clears the line above it when the sentence wraps. */
+.you-did {margin-top:6px;padding:10px 12px;border:1px solid var(--line);border-radius:4px;background:#fafbf6;font-size:14px;line-height:2;overflow-wrap:anywhere}
+.mk-circle {position:relative;display:inline-block;margin:0 .3em;padding:0 .25em;font-weight:700;color:var(--burnt);white-space:nowrap}
+.mk-circle::after {content:"";position:absolute;inset:-.5em -.45em -.4em;background:url(/mark-circle.png) center/100% 100% no-repeat;pointer-events:none}

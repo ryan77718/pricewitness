@@ -20,6 +20,17 @@ The reading files are unmodified copies of open-source packages in `public/vendo
 
 When a check comes out orange, **What can I do?** offers three moves the shopper makes themselves: a money-back message for the company, a complaint to paste into the right office's form, and a share picture with words to post (`public/speak.js` holds the wording and the directory of offices and state laws, checked Nov 30, 2026; `public/share-card.js` draws the picture on the device). Taps of "I asked for money back", "I filed it" and "I shared it", and the answers to the 2- and 6-week "did you get money back?" question, are stored as reactions (one per person and comparison) and shown only as totals, once three people have added prices.
 
+## You and stickers
+
+The **You** button opens a private dialog (`profile()` in `public/app.js`; `/?view=you` opens it directly). Its first part, "Your stickers", is filled from `GET /api/community?mode=you` (`readYou` in `worker/read.js`), which answers only for the device code in `X-PW-Device`. The answer is worked out from that shopper's own prices each time and nothing is stored: there is no table, no list of stickers and no count. Every word and the markup live in `public/you.js`. Two stickers exist:
+
+- **Your first price** (`first-price`): the device has at least one price on the site.
+- **Helped an item reach 3 shoppers** (`three-shoppers`): the device's price is among the first three different shoppers' prices on an item that has at least three. "First" is the order the prices were stored in; the newest 200 items the device added to are looked at.
+
+A price marked as a copy of another shopper's proof counts toward neither, the same rule as the item page's "N prices from M people". Removing a price removes a sticker that depended on it. The answer also says what the device's newest price did: the item reached 3 shoppers, it still needs 1 or 2 more (only while more shoppers can still add to it: a typed comparison, a price check, or a clock window that is still running), or it was simply added. After a price is added from a price check, the "Added. Thank you." message links to the You page.
+
+The pictures are four files in `public`: `sticker-first-price.png`, `sticker-three-shoppers.png`, `mark-underline.png` and `mark-circle.png`. They hold no words; labels and descriptions are written in `public/you.js`. The site's look stays plain, and hand-drawn marks appear in exactly two places: the underline under "fairly?" in the home headline, and the circle round the one number that mattered on the You page. Stickers appear only inside the You page, upright, with no added outline or shadow.
+
 ## Explore prices
 
 The explorer opens with the newest comparison that has at least two sightings. The arrows browse up to four offers, with labeled examples filling any empty places. Select a price tag, bar, or dot to inspect the underlying reports. **Low & high** shows dates and conditions side by side.

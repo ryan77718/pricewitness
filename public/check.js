@@ -47,7 +47,7 @@ export function speakUpLine(s) {
   return (did.length ? "So far, " + did.join(", ") + "." : "") + (got.length ? (did.length ? " " : "") + "What happened: " + got.join(", ") + "." : "");
 }
 
-export function createCheck({dialog,show,h,request,requireAccess,openDetail,startNew,afterAdd,toast}) {
+export function createCheck({dialog,show,h,request,requireAccess,openDetail,openYou,startNew,afterAdd,toast}) {
   let generation = 0, current = null, lastFind = null;
   const live = element => dialog.open && !!element && dialog.contains(element);
   const formatter = currency => cents => price(cents,currency);
@@ -355,7 +355,8 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     if (stats.examples) return `<section class="answer-part"><p class="note-box">This is example data, so prices can't be added here. <button type="button" class="text-btn" data-check="find">Look up the real thing</button> to check a real price.</p></section>`;
     if (current.added) return `<section class="answer-part add-part is-added" role="status"><h3>${icon("check",16)} Added. Thank you.</h3>
       <p class="part-sub">${current.addedCents !== current.cents ? "You added " + h(formatter(stats.currency)(current.addedCents)) + ". The price above is only on your device. To change what you added, remove it in My prices, then check again." :
-        "Your price now helps the next person who checks. You can remove it from My prices at any time."}</p></section>`;
+        "Your price now helps the next person who checks. You can remove it from My prices at any time."}</p>
+      <button type="button" class="text-btn" data-check="you">See what your price did</button></section>`;
     return `<section class="answer-part add-part"><h3>Help the next person <small>(optional)</small></h3>
       <p class="part-sub">Add your price to this comparison. Your name isn't shown.</p>
       <div class="taps">${tap("signedIn","Signed in?")}${tap("member","Member or rewards account?")}</div>
@@ -641,6 +642,8 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,star
     if (act === "pick-image") return pickImage(b.dataset.kind);
     if (!current) return;
     if (act === "details") return openDetail(current.stats.id);
+    // The one quiet link in the thank-you message: it opens the private You page.
+    if (act === "you") return openYou();
     if (act === "example-more" && current.stats.examples) {
       // A made-up price a little above what most people saw, to show the "What can I do?" steps.
       Object.assign(current, {cents:Math.ceil(usualRange(current.stats).high * 1.15 / 100) * 100, recheck:null, act:"money"});

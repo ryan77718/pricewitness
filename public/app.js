@@ -8,6 +8,7 @@ import {testCode} from "./evidence.js";
 import {createCheck,speakUpLine} from "./check.js";
 import {noticeWords} from "./read-text.js";
 import {send,read} from "./device.js";
+import {youBlock,youLoading,youSection,youFailed} from "./you.js";
 
 const $ = selector => document.querySelector(selector);
 const dialog = $("#dialog");
@@ -43,6 +44,7 @@ const feedPanel=createFeedPanel({dialog,show,field,button,h,requireAccess,openRe
 }});
 const check=createCheck({dialog,show,h,request,requireAccess,toast,
   openDetail:id=>openDetail(id),
+  openYou:()=>profile(),
   afterAdd:()=>Promise.all([refresh(),refreshFeature()]).catch(()=>{}),
   // Nothing matched: start a new comparison with what the shopper typed, pasted or shared.
   startNew:what=>{
@@ -330,10 +332,21 @@ async function moreRecords(b) {
   t[key].push(...data.rows);t[section==="comments"?"moreComments":"moreQuotes"]=data.more;
   renderRecords();
 }
-function profile() {
-  show("You",'<h3>Your prices and saved items</h3><div class="detail-tools">'+button("mine","My prices","small-btn")+button("saved","Saved","small-btn")+'</div>'+
+// The You page. It opens at once; the private "Your stickers" part (public/you.js) is filled in when the server
+// answers. A late answer is dropped if the dialog has moved on, and filling it in never moves keyboard focus.
+async function profile() {
+  show("You",youBlock(youLoading())+'<h3>Your prices and saved items</h3><div class="detail-tools">'+button("mine","My prices","small-btn")+button("saved","Saved","small-btn")+'</div>'+
     '<h3>Your name on posts</h3><p>Pick the name shown next to your comments. Leave it blank to stay anonymous. Prices you add from a price check are always anonymous.</p><form id="profile-form">'+field("Name to show (saved on this device)","alias",{max:32,required:false,value:savedAlias(),placeholder:"Anonymous shopper"})+'<div class="form-actions"><button type="submit" class="primary">Save</button></div></form>'+
-    '<h3>For organizers and regular reporters</h3><p>Connect an app or the browser helper to add prices as you shop.</p><div class="detail-tools">'+button("feeds","Connect an app","small-btn")+'</div>');
+    '<h3>For organizers and regular reporters</h3><p>Connect an app or the browser helper to add prices as you shop.</p><div class="detail-tools">'+button("feeds","Connect an app","small-btn")+'</div>',"you");
+  const stamp=detailRequest,block=$("#you-stickers");
+  let content;
+  try {
+    const {you}=await request({mode:"you"});
+    if(!you)throw Error("No answer");
+    content=youSection(you);
+  } catch {content=youFailed()}
+  if(stamp!==detailRequest||!dialog.open||mode!=="you"||!block.isConnected)return;
+  block.innerHTML=content;
 }
 function field(label,name,opts={}){const {type="text",value="",placeholder="",max=100,required=true,extra=""}=opts;return '<label class="field">'+h(label)+'<input type="'+type+'" name="'+name+'" '+(required?"required ":"")+'maxlength="'+max+'" value="'+h(value)+'" placeholder="'+h(placeholder)+'" '+extra+'></label>'}
 function select(label,name,arr,selected){return '<label class="field">'+h(label)+'<select name="'+name+'">'+arr.map(c=>'<option '+(c===selected?"selected":"")+'>'+h(c)+'</option>').join("")+'</select></label>'}
@@ -364,7 +377,7 @@ function share(t=null,append=false,prefill={}){
 const information={
  about:["Who we are",'<p><strong>We’re folks who are fed up with mega corporations using our data against us, to charge us whatever they think they can get away with.</strong> So we built a place for shoppers to compare notes.</p><p>PriceWitness is a small, independent project. It answers one everyday question: was I charged about what other people were, for the same thing? It sticks to what shoppers saw and doesn’t guess why any one company set a price.</p><h3>How it’s paid for</h3><p>PriceWitness has no ads, affiliate links, coupon commissions or paid placement. It takes no money from the companies whose prices it shows, and it doesn’t ask for your store passwords.</p><h3>Open for anyone to check</h3><p>The code is open source, so anyone can see exactly how it works: <a href="https://github.com/ryan77718/pricewitness" target="_blank" rel="noopener">PriceWitness on GitHub</a>. The <a href="/methods">methods page</a> explains how prices are matched, what each answer means and what the data can’t show.</p><h3>Contact</h3><p>Questions, press and partners: <a href="mailto:price_witness@outlook.com">price_witness@outlook.com</a>. To report a security or privacy problem privately, see <a href="https://github.com/ryan77718/pricewitness/security/policy" target="_blank" rel="noopener">how to report it</a>.</p>'],
  how:["How PriceWitness works",'<ol class="privacy-list"><li><strong>Find it.</strong> Paste a link or type the store and item. Pick the one that matches what you saw.</li><li><strong>Check your price.</strong> Type the price you saw. PriceWitness shows whether other people saw about the same, more or less. Your price stays on your device.</li><li><strong>Double-check and help.</strong> Check again signed out, or ask a friend to check. If you want, add your price so the next person gets a better answer.</li></ol><p>Prices change for many reasons: sales, coupons, fees, stock and timing. A difference shows what people saw. It can’t prove why.</p><p>Items marked “Example” use made-up prices to show how it works.</p><p><a href="/methods">Read the full methods</a>: how prices are matched, how answers are worked out, what each field means and what the data can’t show.</p>'],
- privacy:["Privacy",'<p><strong>Checking a price is private.</strong> The price you type to check stays on your device. It is sent only if you tap “Add my price.”</p><h3>What other people see</h3><p>Prices you add, the day and hour you saw them, the item details, comments, and the name you choose. With no name, you show as Anonymous shopper. If you connect an app, it shares the ZIP codes, store, item, price and time you set up. The browser helper sends only a price you pick. Your store passwords stay with the store.</p><h3>What stays private</h3><p>Other people see the hour you saw a price, not the minute. Your setup answers (signed in, member, phone or computer, app or website, where you were) and your state are never shown one price at a time. They appear only as totals once at least three people add prices for the same item. Screenshots and page captures never leave your device: only a digital fingerprint is sent. The app does not record your internet (IP) address with your prices. The state you pick when adding a price is remembered only on your device.</p><h3>What the app stores</h3><p>There’s no account, email or password. The first time you add a price, save an item, comment, vote or report a comment, your browser makes a private code and keeps it on this device. It connects your prices, comments, votes, reports and saved items so you can see and remove them; the site stores only a fingerprint of it. If you clear this site’s data or switch devices, you start fresh: what you added stays, but it no longer shows as yours. A name to show can be saved on this device.</p><h3>Who runs the servers</h3><p>The site is hosted by Cloudflare. Like any host, Cloudflare sees visitors’ internet addresses; PriceWitness does not store them with your prices. The first time a new device adds something, Cloudflare’s person check (Turnstile) runs once to keep out automated programs. It loads only then, and Cloudflare sees only a short fingerprint of your device’s code, never the code.</p><p>You can remove your own prices and comments. Disconnecting an app stops new prices; prices already added stay until you remove them. A removed price’s fingerprint stays in the public daily list; the fingerprint alone reveals nothing about you or the price. This site has no ads, tracking pixels or outside analytics. <a href="/methods#privacy">More in the methods</a>.</p>'],
+ privacy:["Privacy",'<p><strong>Checking a price is private.</strong> The price you type to check stays on your device. It is sent only if you tap “Add my price.”</p><h3>What other people see</h3><p>Prices you add, the day and hour you saw them, the item details, comments, and the name you choose. With no name, you show as Anonymous shopper. If you connect an app, it shares the ZIP codes, store, item, price and time you set up. The browser helper sends only a price you pick. Your store passwords stay with the store.</p><h3>What stays private</h3><p>Other people see the hour you saw a price, not the minute. Your setup answers (signed in, member, phone or computer, app or website, where you were) and your state are never shown one price at a time. They appear only as totals once at least three people add prices for the same item. Screenshots and page captures never leave your device: only a digital fingerprint is sent. The app does not record your internet (IP) address with your prices. The state you pick when adding a price is remembered only on your device.</p><h3>What the app stores</h3><p>There’s no account, email or password. The first time you add a price, save an item, comment, vote or report a comment, your browser makes a private code and keeps it on this device. It connects your prices, comments, votes, reports and saved items so you can see and remove them, and so your private You page can show what your prices did; the site stores only a fingerprint of it. If you clear this site’s data or switch devices, you start fresh: what you added stays, but it no longer shows as yours. A name to show can be saved on this device.</p><h3>Who runs the servers</h3><p>The site is hosted by Cloudflare. Like any host, Cloudflare sees visitors’ internet addresses; PriceWitness does not store them with your prices. The first time a new device adds something, Cloudflare’s person check (Turnstile) runs once to keep out automated programs. It loads only then, and Cloudflare sees only a short fingerprint of your device’s code, never the code.</p><p>You can remove your own prices and comments. Disconnecting an app stops new prices; prices already added stay until you remove them. A removed price’s fingerprint stays in the public daily list; the fingerprint alone reveals nothing about you or the price. This site has no ads, tracking pixels or outside analytics. <a href="/methods#privacy">More in the methods</a>.</p>'],
  guidelines:["Rules for adding prices",'<ul class="privacy-list"><li>Add prices you really saw. Include the day, store, fees, any member price and the exact item or trip.</li><li>Compare like with like. Start a new comparison for a different size, seller, currency or fare type.</li><li>Say what you saw, not why. Don’t claim a price was based on who you are unless you can show it.</li><li>Protect privacy. Leave out names, home addresses, account numbers and order numbers.</li><li>Keep comments about the item and the price, and be kind.</li></ul>']
 };
 
@@ -388,6 +401,8 @@ async function reactTo(b,t,action) {
 }
 document.addEventListener("click",async e=>{
   const b=e.target.closest("[data-act]");if(!b)return;
+  // A link (the item's name on the You page) opens in place; with Ctrl, Shift or Alt held the browser follows it.
+  if(b.tagName==="A"){if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault()}
   const action=b.dataset.act,id=b.dataset.id,t=findThread(id);
   try{
     switch(action){
@@ -425,7 +440,7 @@ document.addEventListener("click",async e=>{
         b.disabled=true;await request(null,{action:"report-comment",id});
         await openDetail(b.dataset.thread,"comments");toast("Thanks. The comment was reported.");return;
       }
-      case "profile":return profile();
+      case "profile":return await profile();
       case "feeds":return feedPanel.open();
       case "connect-offer":return feedPanel.compose(JSON.parse(t.offer_spec),"connect",true);
       case "category":{
@@ -588,6 +603,7 @@ if(await openShared()) {
   await check.answer(requested,pending?{cents:pending.cents,seenAt:pending.seenAt,source:pending.source,evidence:pending.evidence}:{});
 } else if(requested)await openDetail(requested);
 else if(startUrl.searchParams.get("view")==="feeds")await feedPanel.open();
+else if(startUrl.searchParams.get("view")==="you")await profile();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("/share-worker.js",{type:"module"}).catch(()=>{});
 // A few weeks after someone speaks up, the home page asks (on this device only) whether they got money back.
 function showFollowUp(){
