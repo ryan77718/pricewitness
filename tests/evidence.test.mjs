@@ -2,13 +2,14 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {localDatabase} from "../scripts/local-database.mjs";
-import worker from "../dist/server/index.js";
+import {exampleWorker} from "./example-stores.mjs";
+const {default: worker} = await exampleWorker();
 import {deviceKey, ownerOf} from "./device.mjs";
 
 const origin = "https://pricewitness.test";
 const sha256 = text => createHash("sha256").update(text).digest("hex");
 const today = () => new Date().toISOString().slice(0, 10);
-const ride = {provider:"Uber", offer:"UberX", variant:"NoDa station to airport terminal", originZip:"28205", destinationZip:"28208", fulfillment:"On demand"};
+const ride = {provider:"Example Ride App", offer:"Example ride", variant:"NoDa station to airport terminal", originZip:"28205", destinationZip:"28208", fulfillment:"On demand"};
 const offer = {action:"quote", merchant:"Test grocer", title:"Coffee, 12 oz", category:"Groceries", variant:"Store 1, pickup", currency:"USD"};
 const evidence = {
   listCents:1299, feesCents:199, totalCents:1198, rank:3, notice:"behind-link", noticeText:" Prices may be   personalized ",

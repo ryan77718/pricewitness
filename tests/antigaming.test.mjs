@@ -3,8 +3,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {localDatabase} from "../scripts/local-database.mjs";
-import worker, {shopperId, NEW_SHOPPER_DAYS, NEW_PRICE_LIMIT_PER_DAY, NEW_COMMENT_LIMIT_PER_DAY, NEW_FEED_LIMIT,
-  PRICE_LIMIT_PER_DAY, FEED_LIMIT} from "../dist/server/index.js";
+import {exampleWorker} from "./example-stores.mjs";
+const {default: worker, shopperId, NEW_SHOPPER_DAYS, NEW_PRICE_LIMIT_PER_DAY, NEW_COMMENT_LIMIT_PER_DAY, NEW_FEED_LIMIT,
+  PRICE_LIMIT_PER_DAY, FEED_LIMIT} = await exampleWorker();
 import {evidenceBadges} from "../public/evidence-form.js";
 import {copiedProofLabel, evidenceTierLabels} from "../public/evidence.js";
 import {deviceKey, ownerOf} from "./device.mjs";
@@ -14,7 +15,7 @@ const today = () => new Date().toISOString().slice(0,10);
 const daysAgo = n => new Date(Date.now()-n*86400000).toISOString();
 // Made-up example items and prices, not real sightings.
 const item = {action:"quote", merchant:"Example Marketplace", title:"Example kettle", category:"Retail", variant:"1.7 litre", currency:"USD"};
-const chewy = {provider:"Chewy", offer:"Example dog food 30 lb", variant:"Example flavor", productCode:"", fulfillment:"Shipping", destinationZip:"28202"};
+const food = {provider:"Example Pet Shop", offer:"Example dog food 30 lb", variant:"Example flavor", productCode:"", fulfillment:"Shipping", destinationZip:"28202"};
 const proof = letter => letter.repeat(64);
 
 function setup(t) {
@@ -33,7 +34,7 @@ function setup(t) {
     community(owner, {...item, title, key, quotes:Array.from({length:n}, (_, i) => ({cents:1000+i, context:"", seen:today(), ...evidence}))});
   const observedAt = new Date(Date.now()-60000).toISOString();
   const publish = (owner, spec, eventId, extra={}) => call("/api/feeds", {owner, body:{action:"publish", spec, context:"", eventId, cents:4599, observedAt, ...extra}});
-  const connect = (owner, offer) => call("/api/feeds", {owner, body:{action:"connect", spec:{...chewy, offer}, context:""}});
+  const connect = (owner, offer) => call("/api/feeds", {owner, body:{action:"connect", spec:{...food, offer}, context:""}});
   const count = (sql, ...args) => DB.prepare(sql).bind(...args).first().n;
   return {DB, call, community, read, add, publish, connect, count, observedAt};
 }
@@ -50,7 +51,7 @@ test("a shopper's first week has lower daily limits; prices still show, and the 
     first ??= reply.thread;
   }
   assert.equal((await read({mode:"item", id:first}, "someone-else")).item.count, 2);
-  for (const reply of [await add("new", "one-more"), await publish("new", chewy, "tap-1")])
+  for (const reply of [await add("new", "one-more"), await publish("new", food, "tap-1")])
     assert.deepEqual([reply.status, reply.error], [429, NEW_PRICE_TEXT]);
   // A retry of a price already added is never refused.
   assert.equal((await add("new", "pair-0", {n:2, title:"Example kettle 0"})).status, 200);
@@ -134,13 +135,13 @@ test("a proof fingerprint another shopper already sent is a copy: listed at leve
   assert.deepEqual([row.tier, row.proof_hash], [0, proof("a")]);
 
   // The same check on one-tap prices and connected apps.
-  const tapped = await publish("eve", chewy, "tap-1", {proofHash:proof("a")});
+  const tapped = await publish("eve", food, "tap-1", {proofHash:proof("a")});
   assert.equal(tapped.status, 200);
   assert.equal((await tierOf(tapped.thread, "eve")).tier, 0);
-  const app = await call("/api/feeds", {owner:"ann", body:{action:"connect", spec:{...chewy, offer:"Example cat food"}, context:""}});
+  const app = await call("/api/feeds", {owner:"ann", body:{action:"connect", spec:{...food, offer:"Example cat food"}, context:""}});
   const fromApp = await call("/api/price-events", {token:app.token, body:{eventId:"e1", cents:1299, observedAt, proofHash:proof("a")}});
   assert.equal((await tierOf(fromApp.thread, "ann")).tier, 2);
-  const other = await call("/api/feeds", {owner:"fay", body:{action:"connect", spec:{...chewy, offer:"Example cat food"}, context:""}});
+  const other = await call("/api/feeds", {owner:"fay", body:{action:"connect", spec:{...food, offer:"Example cat food"}, context:""}});
   await call("/api/price-events", {token:other.token, body:{eventId:"e1", cents:1299, observedAt, proofHash:proof("a")}});
   const local = (await read({mode:"item", id:fromApp.thread}, "viewer")).item;
   assert.deepEqual(local.quotes.map(q => [q.tier, q.proof_copied]).sort(), [[0, 1], [2, 0]]);

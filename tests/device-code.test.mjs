@@ -4,7 +4,8 @@ import {test} from "node:test";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import {localDatabase} from "../scripts/local-database.mjs";
-import worker, {shopperId, checkTag, personCheckRequired} from "../dist/server/index.js";
+import {exampleWorker} from "./example-stores.mjs";
+const {default: worker, shopperId, checkTag, personCheckRequired} = await exampleWorker();
 import {deviceKey, ownerOf} from "./device.mjs";
 
 const origin = "https://pricewitness.test";
@@ -87,7 +88,7 @@ test("on the hosted site, a new device passes the person check once; reading nev
   assert.equal((await call("/api/community", {code:deviceKey("a"), body:quote("k2")})).status, 200);
   assert.equal(asked.length, 2);
   // Connecting an app from a new device needs the check too.
-  const ride = {provider:"Uber", offer:"UberX", variant:"Example station to example terminal", originZip:"28205", destinationZip:"28208", fulfillment:"On demand"};
+  const ride = {provider:"Example Ride App", offer:"Example ride", variant:"Example station to example terminal", originZip:"28205", destinationZip:"28208", fulfillment:"On demand"};
   assert.equal((await call("/api/feeds", {code:deviceKey("b"), body:{action:"connect", spec:ride, context:""}})).status, 428);
   assert.equal((await call("/api/feeds", {code:deviceKey("b"), check:"pass:b", body:{action:"connect", spec:ride, context:""}})).status, 201);
 });
@@ -142,7 +143,7 @@ test("a brand-new device meets the check before every kind of contribution, even
     ["/api/community", {action:"report-comment", id:comment}],
     ["/api/community", {action:"speak", thread, kind:"shared"}],
     ["/api/community", {action:"comment", thread, key:"c2", body:"Mine was the same."}],
-    ["/api/feeds", {action:"publish", spec:{provider:"Chewy", offer:"Example dog food 30 lb", variant:"Example flavor", productCode:"",
+    ["/api/feeds", {action:"publish", spec:{provider:"Example Pet Shop", offer:"Example dog food 30 lb", variant:"Example flavor", productCode:"",
       fulfillment:"Shipping", destinationZip:"28202"}, context:"", eventId:"tap-1", cents:4599, observedAt:new Date(Date.now()-60000).toISOString()}],
   ];
   for (const [path, body] of tries) {

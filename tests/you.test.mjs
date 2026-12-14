@@ -5,7 +5,8 @@ import {test} from "node:test";
 import {readFileSync, readdirSync} from "node:fs";
 import assert from "node:assert/strict";
 import {localDatabase} from "../scripts/local-database.mjs";
-import worker from "../dist/server/index.js";
+import {exampleWorker} from "./example-stores.mjs";
+const {default: worker} = await exampleWorker();
 import {stickers, words, didSentence, copySentence, youSection, youLoading, youFailed, youBlock} from "../public/you.js";
 import {deviceKey, ownerOf} from "./device.mjs";
 
@@ -13,9 +14,9 @@ const origin = "https://pricewitness.test";
 const today = () => new Date().toISOString().slice(0,10);
 const NONE = {stickers:[], did:null};
 const kettle = "Example kettle";
-// The supported-store list has no made-up store, so connected prices use its names with made-up offers and prices.
-const food = {provider:"Chewy", offer:"Example dog food 30 lb", variant:"Example flavor", productCode:"", fulfillment:"Shipping", destinationZip:"28202"};
-const ride = {provider:"Uber", offer:"Example ride", variant:"Example station to example terminal", originZip:"28205", destinationZip:"28208", fulfillment:"On demand"};
+// Made-up stores from example-stores.mjs: the site's own list holds only real stores.
+const food = {provider:"Example Pet Shop", offer:"Example dog food 30 lb", variant:"Example flavor", productCode:"", fulfillment:"Shipping", destinationZip:"28202"};
+const ride = {provider:"Example Ride App", offer:"Example ride", variant:"Example station to example terminal", originZip:"28205", destinationZip:"28208", fulfillment:"On demand"};
 // What a shopper reads: the markup with its tags taken out.
 const plain = html => html.replace(/<[^>]+>/g, "").replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => ({amp:"&", lt:"<", gt:">", quot:'"', "#39":"'"}[name]));
 const count = (html, piece) => html.split(piece).length - 1;

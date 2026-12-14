@@ -2,7 +2,11 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {markets} from "../public/markets.js";
 import {sharedDraft} from "../public/share-draft.js";
-import worker from "../dist/server/index.js";
+import siteWorker from "../dist/server/index.js";
+import {readFileSync} from "node:fs";
+import {exampleStores, exampleWorker, addExampleStores} from "./example-stores.mjs";
+const {default: worker} = await exampleWorker();
+addExampleStores();
 import {localDatabase} from "../scripts/local-database.mjs";
 import {deviceKey, ownerOf} from "./device.mjs";
 
@@ -13,17 +17,17 @@ test("phone shares create a private price draft and discard paths, addresses and
     assert.equal(res.status,303);
     return new URL(res.headers.get("location"));
   }
-  const result=await share({title:"A private order",text:"$12.45 · 123 Test St",url:"https://www.target.com/p/private?order=secret"});
-  assert.equal(result.hash,"#share=1&provider=Target&cents=1245");
+  const result=await share({title:"A private order",text:"$12.45 · 123 Test St",url:"https://www.superstore.example/p/private?order=secret"});
+  assert.equal(result.hash,"#share=1&provider=Example+Superstore&cents=1245");
   assert.equal(result.search,"");
-  assert.equal((await share({text:"DoorDash $4.99 delivery and $29.20 total"})).hash,"#share=1&provider=DoorDash");
+  assert.equal((await share({text:"Example Meal App $4.99 delivery and $29.20 total"})).hash,"#share=1&provider=Example+Meal+App");
   assert.equal((await share({url:"https://example.test/?message=Walmart"})).hash,"#share=1");
-  assert.equal((await share({text:"CAD $19.99 at Walmart"})).hash,"#share=1&provider=Walmart");
+  assert.equal((await share({text:"CAD $19.99 at Example Superstore"})).hash,"#share=1&provider=Example+Superstore");
 });
 
 test("the directory routes every provider through pairing and keeps observations inside that provider",async t=>{
   const {connect,send,event,get}=setup(t),threads=new Set();
-  for(const [provider,policy] of Object.entries(markets)){
+  for(const [provider,policy] of Object.entries(markets).filter(([name])=>!Object.hasOwn(exampleStores,name))){
     const spec={provider,offer:policy.category==="Flights"?"AA 123":"Example offer",variant:"Standard terms",
       fulfillment:policy.modes[0],originZip:"28205",destinationZip:"28202",branch:"Store 1",
       productCode:"00123456789",city:"Charlotte, NC",checkIn:"2027-04-01",checkOut:"2027-04-03",adults:"2",
@@ -44,17 +48,17 @@ test("travel dates, occupancy, itinerary and buyer market define separate compar
     const {token}=await connect("shopper",spec);
     assert.ok(token);return (await send(token,event("p1",9900))).thread;
   }
-  const hotel={provider:"Booking.com",offer:"Example hotel",variant:"King, flexible, breakfast",fulfillment:markets["Booking.com"].modes[0],
+  const hotel={provider:"Example Hotel Site",offer:"Example hotel",variant:"King, flexible, breakfast",fulfillment:markets["Example Hotel Site"].modes[0],
     city:"Charlotte NC",marketCountry:"US",checkIn:"2027-02-12",checkOut:"2027-02-14",adults:"2"};
   const initial=await thread(hotel);
   for(const change of [{adults:"1"},{marketCountry:"CA"},{checkOut:"2027-02-15"},{variant:"King, nonrefundable"}])
     assert.notEqual(await thread({...hotel,...change}),initial);
   for(const change of [{checkOut:hotel.checkIn},{checkOut:"2027-02-30"},{adults:"0"}])
     assert.equal((await connect("shopper",{...hotel,...change})).status,400);
-  const flight={provider:"American Airlines",offer:"AA 123",variant:"Main cabin, no bag",fulfillment:markets["American Airlines"].modes[0],
+  const flight={provider:"Example Airline",offer:"EX 123",variant:"Main cabin, no bag",fulfillment:markets["Example Airline"].modes[0],
     departure:"clt",arrival:"bos",flyDate:"2027-02-14",marketCountry:"US"};
   const air=await thread(flight);
-  assert.equal(await thread({...flight,offer:"aa123",departure:"CLT"}),air);
+  assert.equal(await thread({...flight,offer:"ex123",departure:"CLT"}),air);
   assert.notEqual(await thread({...flight,arrival:"JFK"}),air);
   assert.notEqual(await thread({...flight,flyDate:"2027-02-15"}),air);
   assert.equal((await connect("a",{...flight,arrival:"CLT"})).status,400);
@@ -62,18 +66,18 @@ test("travel dates, occupancy, itinerary and buyer market define separate compar
 test("grocery codes survive label variations; plans distinguish billing schedules and price stages",async t=>{
   const {connect,send,event,call}=setup(t);
   async function thread(spec){const {token}=await connect("a",spec);assert.ok(token);return (await send(token,event("p1",2500))).thread}
-  const sku={provider:"Harris Teeter",offer:"Milk",variant:"Brand A, 1 gallon",productCode:"001234",fulfillment:"Pickup",originZip:"28205",branch:"Branch 1"};
+  const sku={provider:"Example Grocer",offer:"Milk",variant:"Brand A, 1 gallon",productCode:"001234",fulfillment:"Pickup",originZip:"28205",branch:"Branch 1"};
   const item=await thread(sku);assert.equal(await thread({...sku,offer:"Whole milk"}),item);
   assert.notEqual(await thread({...sku,productCode:"1234"}),item);
   const found=await call("/api/community?mode=board&q=001234");
   assert.deepEqual(found.threads.map(row=>row.id),[item]);
   assert.notEqual(await thread({...sku,branch:"Branch 2"}),item);
-  const plan={provider:"Adobe",offer:"Creative Cloud",variant:"Individual, one seat, direct",fulfillment:"Annual billed monthly",phase:"Introductory"};
+  const plan={provider:"Example Software",offer:"Example plan",variant:"Individual, one seat, direct",fulfillment:"Annual billed monthly",phase:"Introductory"};
   const intro=await thread(plan);
   assert.notEqual(await thread({...plan,phase:"Renewal"}),intro);
   assert.notEqual(await thread({...plan,fulfillment:"Monthly"}),intro);
 });
-const ride={provider:"Uber",offer:"UberX",variant:"NoDa station to airport terminal",originZip:"28205",destinationZip:"28208",fulfillment:"On demand"};
+const ride={provider:"Example Ride App",offer:"Example ride",variant:"NoDa station to airport terminal",originZip:"28205",destinationZip:"28208",fulfillment:"On demand"};
 const origin="https://example.test";
 function setup(t) {
   const DB=localDatabase(":memory:");
@@ -111,7 +115,7 @@ test("personal feeds verify ownership, disclose keys once, and stop accepting ev
   assert.equal(listed.feeds.length,1);
   assert.ok(!JSON.stringify(listed).includes(token));
   assert.equal((await call("/api/price-events",{owner:"a"})).status,401);
-  assert.equal((await call("/api/price-events",{token})).domain,"uber.com");
+  assert.equal((await call("/api/price-events",{token})).domain,"rideapp.example");
   assert.equal((await call("/api/feeds",{token,body:{action:"disconnect",id}})).status,401);
   await call("/api/feeds",{owner:"b",body:{action:"disconnect",id}});
   assert.equal((await send(token,event("p1",1750))).status,200);
@@ -121,7 +125,7 @@ test("personal feeds verify ownership, disclose keys once, and stop accepting ev
 });
 test("same local market, offer and window converge; retries and older events cannot overweight one shopper",async t=>{
   const {call,connect,get,send,event}=setup(t);
-  const a=await connect("a"), b=await connect("b",{...ride,offer:" uberx "},"Member fare");
+  const a=await connect("a"), b=await connect("b",{...ride,offer:" example RIDE "},"Member fare");
   const one=event("p1",2425);
   const {thread,status}=await send(a.token,one);assert.equal(status,200);
   assert.equal((await send(a.token,one)).thread,thread);
@@ -147,7 +151,7 @@ test("same local market, offer and window converge; retries and older events can
   await call("/api/community",{owner:"b",body:{action:"remove-quote",id:bOwned.id}});
   await send(b.token,one);
   assert.equal((await get(thread)).item.count,2);
-  for(const changes of [{originZip:"28202"},{destinationZip:"28209"},{originZip:"28208",destinationZip:"28205"},{provider:"Lyft"},{variant:"Different airport entrance"}]){
+  for(const changes of [{originZip:"28202"},{destinationZip:"28209"},{originZip:"28208",destinationZip:"28205"},{provider:"Example Cab App"},{variant:"Different airport entrance"}]){
     const feed=await connect("d",{...ride,...changes});
     assert.notEqual((await send(feed.token,one)).thread,thread);
   }
@@ -158,7 +162,7 @@ test("same local market, offer and window converge; retries and older events can
 });
 test("delivery and retail require the right location for each fulfillment mode",async t=>{
   const {connect,send,event,get}=setup(t);
-  for(const provider of ["DoorDash","Grubhub","Walmart","Target"]){
+  for(const provider of ["Example Meal App","Example Takeout App","Example Superstore","Example Corner Shop"]){
     const spec={provider,fulfillment:"Delivery",offer:"One item",variant:"Size and seller",branch:"Branch 183",originZip:"28205",destinationZip:"28202"};
     for(const invalid of [{branch:""},{originZip:"bad"},{destinationZip:"12 Main St"},{fulfillment:"unknown"}]){
       assert.equal((await connect("a",{...spec,...invalid})).status,400);
@@ -171,15 +175,28 @@ test("delivery and retail require the right location for each fulfillment mode",
     }
     assert.equal(new Set(threads).size,3);
     const {item}=await get(threads[0]);
-    assert.equal(item.period_minutes,["Target","Walmart"].includes(provider)?1440:30);
+    assert.equal(item.period_minutes,["Example Superstore","Example Corner Shop"].includes(provider)?1440:30);
     assert.ok(item.market.includes("28205 → 28202"));
   }
-  const ship={provider:"Walmart",fulfillment:"Shipping",offer:"Tea",variant:"20 bags",destinationZip:"02108"};
+  const ship={provider:"Example Superstore",fulfillment:"Shipping",offer:"Tea",variant:"20 bags",destinationZip:"02108"};
   const feed=await connect("a",ship);
   assert.equal(feed.status,201);
   const {thread}=await send(feed.token,event("p1",400));
   assert.equal((await get(thread)).item.market,"Shipped to 02108");
   for(const bad of [{cents:-2},{observedAt:"2026-02-31T12:00:00Z"},{observedAt:new Date(Date.now()-2*86400000).toISOString()},{observedAt:new Date(Date.now()+3600000).toISOString()}]){
     assert.equal((await send(feed.token,{...event("bad-event",1),...bad})).status,400);
+  }
+});
+test("made-up stores are known only inside the tests: the site's list and the built server refuse them",async t=>{
+  const DB=localDatabase(":memory:");t.after(()=>DB.close());
+  const list=readFileSync(new URL("../companion/providers.js",import.meta.url),"utf8");
+  const built=readFileSync(new URL("../dist/server/index.js",import.meta.url),"utf8");
+  for(const [name,[,domain]] of Object.entries(exampleStores)){
+    assert.ok(name.startsWith("Example ")&&domain.endsWith(".example"),name);
+    assert.ok(!list.includes(name)&&!list.includes(domain)&&!built.includes(name)&&!built.includes(domain),name);
+    const body={action:"publish",spec:{...ride,provider:name},context:"",eventId:"made-up",cents:100,observedAt:new Date().toISOString()};
+    const response=await siteWorker.fetch(new Request(origin+"/api/feeds",{method:"POST",
+      headers:{"Content-Type":"application/json","x-pw-device":deviceKey("shopper")},body:JSON.stringify(body)}),{DB});
+    assert.deepEqual([response.status,(await response.json()).error],[400,"Choose a supported app."],name);
   }
 });
