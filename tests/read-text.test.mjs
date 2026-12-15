@@ -1,10 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readScreen, priceChoices, productCode} from "../public/read-text.js";
+import {addExampleStores} from "./example-stores.mjs";
+addExampleStores();
 
 test("a ride screenshot gives the store and every fare to choose from, and nothing else from the screen", () => {
-  const read = readScreen("9:41\nUber\nChoose a ride\nUberX  4 min away\n$36.50\nComfort\n$41.20\nPickup: 12 Elm St, Charlotte\nPat's Visa •••• 4242");
-  assert.equal(read.store, "Uber");
+  const read = readScreen("9:41\nExample Ride App\nChoose a ride\nStandard  4 min away\n$36.50\nComfort\n$41.20\nPickup: 12 Elm St, Charlotte\nPat's Visa •••• 4242");
+  assert.equal(read.store, "Example Ride App");
   assert.deepEqual(priceChoices(read).map(c => c.cents), [4120, 3650]);
   assert.equal(read.guess, 4120);
   // Only the store and amounts come out: no address, name or card digits.
@@ -12,8 +14,8 @@ test("a ride screenshot gives the store and every fare to choose from, and nothi
 });
 
 test("a delivery checkout separates fees, tax, tip and the total", () => {
-  const read = readScreen("DoorDash\nSubtotal $23.45\nDelivery Fee $1.99\nService Fee $3.52\nEstimated Tax $2.10\nTotal $31.06\nDasher tip $5.00");
-  assert.equal(read.store, "DoorDash");
+  const read = readScreen("Example Meal App\nSubtotal $23.45\nDelivery Fee $1.99\nService Fee $3.52\nEstimated Tax $2.10\nTotal $31.06\nDriver tip $5.00");
+  assert.equal(read.store, "Example Meal App");
   assert.equal(read.totalCents, 3106);
   assert.equal(read.feesCents, 551);
   assert.equal(read.guess, 3106);
@@ -35,7 +37,7 @@ test("reading slips are handled: S for $, thousands, bare decimals, percentages"
   assert.equal(readScreen("Eggs 4.99").guess, 499);
   assert.equal(readScreen("Save 36.50% today").guess, null);
   assert.equal(readScreen("").store, "");
-  assert.equal(readScreen("Harris Teeter\nMilk $3.29").store, "Harris Teeter");
+  assert.equal(readScreen("Example Grocer\nMilk $3.29").store, "Example Grocer");
 });
 
 test("a personalized-price notice is found and quoted", () => {
@@ -53,16 +55,18 @@ test("each amount takes its label from the words next to it", () => {
   const sale = readScreen("Reg $19.99 Sale $12.97");
   assert.equal(sale.listCents, 1999);
   assert.equal(sale.guess, 1297);
-  const plan = readScreen("Spectrum\nInternet Premier service $79.99/mo");
-  assert.deepEqual([plan.store, plan.guess, plan.feesCents], ["Spectrum", 7999, null]);
+  const plan = readScreen("Example Internet\nExample plan service $79.99/mo");
+  assert.deepEqual([plan.store, plan.guess, plan.feesCents], ["Example Internet", 7999, null]);
   assert.equal(readScreen("$36.50 total").totalCents, 3650);
 });
 
 test("everyday words and model numbers are not taken for stores or prices", () => {
   assert.equal(readScreen("Ship to Charlotte NC United States\nTotal $31.06").store, "");
-  assert.equal(readScreen("United\nFlight 1234 $249.00").store, "United");
-  assert.equal(readScreen("Target practice set $19.99").store, "");
-  assert.ok(!priceChoices(readScreen("Galaxy S24 Ultra $799.99")).some(c => c.cents === 2400));
+  assert.equal(readScreen("United\nFlight 1234").store, "United");
+  // A short one-word store name is read too. It is a real store, so no price is written beside it.
+  assert.equal(readScreen("9:41\nLyft\nChoose a ride").store, "Lyft");
+  assert.equal(readScreen("Target practice set").store, "");
+  assert.ok(!priceChoices(readScreen("Example phone S24 $799.99")).some(c => c.cents === 2400));
 });
 
 test("store barcodes become the 12-digit number stores use", () => {

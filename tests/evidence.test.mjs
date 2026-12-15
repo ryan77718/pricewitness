@@ -2,12 +2,14 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {localDatabase} from "../scripts/local-database.mjs";
-import worker from "../dist/server/index.js";
+import {exampleWorker} from "./example-stores.mjs";
+const {default: worker} = await exampleWorker();
+import {deviceKey, ownerOf} from "./device.mjs";
 
 const origin = "https://pricewitness.test";
 const sha256 = text => createHash("sha256").update(text).digest("hex");
 const today = () => new Date().toISOString().slice(0, 10);
-const ride = {provider:"Uber", offer:"UberX", variant:"NoDa station to airport terminal", originZip:"28205", destinationZip:"28208", fulfillment:"On demand"};
+const ride = {provider:"Example Ride App", offer:"Example ride", variant:"NoDa station to airport terminal", originZip:"28205", destinationZip:"28208", fulfillment:"On demand"};
 const offer = {action:"quote", merchant:"Test grocer", title:"Coffee, 12 oz", category:"Groceries", variant:"Store 1, pickup", currency:"USD"};
 const evidence = {
   listCents:1299, feesCents:199, totalCents:1198, rank:3, notice:"behind-link", noticeText:" Prices may be   personalized ",
@@ -19,7 +21,7 @@ function setup(t) {
   t.after(() => DB.close());
   async function call(path, {owner, token, body} = {}) {
     const headers = new Headers({"Content-Type":"application/json"});
-    if (owner) headers.set("oai-authenticated-user-id", owner);
+    if (owner) headers.set("x-pw-device", deviceKey(owner));
     if (token) headers.set("Authorization", "Bearer " + token);
     const response = await worker.fetch(new Request(origin + path, {method:body ? "POST" : "GET", headers, body:body ? JSON.stringify(body) : undefined}), {DB});
     const text = await response.text();

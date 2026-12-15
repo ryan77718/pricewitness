@@ -99,7 +99,8 @@ async function readBoard(db,owner,params) {
   const pageStart=offset-realStart;
   const threads=[...real.map(asSummary),...matching].sort(rank).slice(pageStart,pageStart+BOARD_SIZE);
   const total=liveCount.n+matching.length;
-  return {threads,total,exampleCount:matching.length,next:offset+threads.length<total?offset+threads.length:null,signedIn:!!owner};
+  // signedIn is always true: anyone can add a price, with no account (see shopperId in api.js).
+  return {threads,total,exampleCount:matching.length,next:offset+threads.length<total?offset+threads.length:null,signedIn:true};
 }
 function sampleDistribution(t) {
   const values=t.quotes.map(q=>q.cents).sort((a,b)=>a-b);
@@ -274,9 +275,69 @@ async function readAnswer(db, owner, id) {
   const people = (await db.prepare("SELECT COUNT(DISTINCT owner) AS n FROM observations WHERE thread=?"+independent).bind(t.id).first()).n;
   return {...answerStats(t, rows, scope), speakup:await speakUpSummary(db, t.id, people)};
 }
+// The private You page (words and markup in public/you.js). It is worked out from the shopper's own prices each
+// time it is asked for: nothing is stored, and the answer holds no price, no date, no count of prices and no shopper id.
+// public/methods.html#you describes these rules in plain words.
+// The same number as MIN_SETUP_SHOPPERS (evidence.js) and SPEAK_MIN_PEOPLE above: how many different shoppers an
+// item needs before its setup totals and speak-up totals can show.
+const YOU_SHOPPERS = 3;
+const YOU_ITEMS = 200;  // Only the items this shopper added a counted price to most recently are looked at.
+async function readYou(db, owner) {
+  const none = {stickers:[], did:null};
+  if (!owner) return none;
+  // "Newest" and "most recently" go by when the site received a price (received_at), then by rowid. A price from the
+  // list of stores that replaces the same shopper's earlier one keeps its rowid and gets a new received_at
+  // (recordLocalPrice in feeds.js), so rowid alone would call it old. A row with no received_at sorts as older
+  // than every row that has one.
+  const received = "COALESCE(o.received_at,'')";
+  // shoppers: different shoppers on the item. ahead: other shoppers whose first counted price there was stored
+  // before this shopper's first one (place in line goes by rowid, which a replaced price keeps). Both stop counting
+  // at YOU_SHOPPERS, which is all the rules below need.
+  const upTo = extra => `(SELECT COUNT(*) FROM (SELECT DISTINCT o.owner FROM observations o
+    WHERE o.thread=m.thread AND NOT ${copiedSQL("o")}${extra} LIMIT ${YOU_SHOPPERS}))`;
+  // The one price of this shopper's that the site received most recently, among all of them or only those `only` keeps.
+  const lastOf = only => db.prepare(`SELECT o.thread, t.title, ${copiedSQL("o")} AS copied FROM observations o JOIN threads t ON t.id=o.thread
+      WHERE o.owner=?${only} ORDER BY ${received} DESC, o.rowid DESC LIMIT 1`).bind(owner);
+  const [latest, latestCounted, counted] = await db.batch([
+    // The price this shopper added most recently, whether or not it counts.
+    lastOf(""),
+    // Their newest price: of their prices that are not copies, the one received most recently.
+    lastOf(` AND NOT ${copiedSQL("o")}`),
+    // One row per item this shopper has a counted price on. A copy of another shopper's proof is not a counted price,
+    // the same rule as `shoppers` in metricsSQL, so the You page always agrees with the item page. Copies are left
+    // out here, so an item where this shopper has only a copy can never give a sticker.
+    db.prepare(`SELECT m.thread, t.period_start, t.period_minutes, t.campaign,
+      ${upTo("")} AS shoppers, ${upTo(" AND o.rowid<m.first AND o.owner<>?")} AS ahead
+      FROM (SELECT o.thread, MAX(${received}) AS got, MAX(o.rowid) AS top, MIN(o.rowid) AS first FROM observations o
+        WHERE o.owner=? AND NOT ${copiedSQL("o")} GROUP BY o.thread ORDER BY got DESC, top DESC LIMIT ?) m
+      JOIN threads t ON t.id=m.thread`).bind(owner, owner, YOU_ITEMS)
+  ]);
+  const last = latest.results[0], newest = latestCounted.results[0], rows = counted.results;
+  // No prices at all: never added one, or removed every one.
+  if (!last) return none;
+  // Among the first three different shoppers still on an item that has at least three.
+  const reached = row => row.shoppers >= YOU_SHOPPERS && row.ahead < YOU_SHOPPERS;
+  const stickers = rows.length ? ["first-price"] : [];
+  if (rows.some(reached)) stickers.push("three-shoppers");
+  // One sentence about the newest price, which is never a copy. A shopper whose prices are all copies has none.
+  const did = newest ? {kind:"added", item:newest.thread, title:newest.title} : null;
+  const row = newest && rows.find(r => r.thread === newest.thread);
+  if (row) {
+    // "Needs more shoppers" is said only while the item's clock window is still running. A typed comparison or a
+    // price check has no window. (A closed window can still take a late price for 24 hours, feeds.js, so it may
+    // yet reach three; the sentence just stops counting down once the window has closed.)
+    const running = !row.period_start || !!row.campaign || Date.parse(row.period_start) + row.period_minutes*60000 > Date.now();
+    if (reached(row)) did.kind = "reached";
+    else if (row.shoppers < YOU_SHOPPERS && running) Object.assign(did, {kind:"short", needed:YOU_SHOPPERS - row.shoppers});
+  }
+  // Only when the price added most recently is a copy does the answer name it, so the page can say it counts toward
+  // nothing. Otherwise there is no `copy` key at all, and the empty answer stays exactly as above.
+  return last.copied ? {stickers, did, copy:{item:last.thread, title:last.title}} : {stickers, did};
+}
 async function communityRead(db,owner,url) {
   const p=new URL(url).searchParams, mode=p.get("mode");
-  if(mode==="answer") return {answer:await readAnswer(db,owner,identifier(p.get("id"))),signedIn:!!owner};
+  if(mode==="you") return {you:await readYou(db,owner)};
+  if(mode==="answer") return {answer:await readAnswer(db,owner,identifier(p.get("id"))),signedIn:true};
   if(mode==="featured") {
     const live = await allRows(db.prepare(`SELECT t.id,t.title FROM threads t WHERE EXISTS
       (SELECT 1 FROM observations o WHERE o.thread=t.id LIMIT 1 OFFSET 1)
@@ -290,7 +351,7 @@ async function communityRead(db,owner,url) {
     return {item:await readItem(db,owner,selected.id,false),choices};
   }
   if(mode==="board") return readBoard(db,owner,p);
-  if(mode==="item") return {item:await readItem(db,owner,identifier(p.get("id"))),signedIn:!!owner};
+  if(mode==="item") return {item:await readItem(db,owner,identifier(p.get("id"))),signedIn:true};
   if(mode==="sightings"||mode==="comments") {
     const id=identifier(p.get("id"));
     return getRecordPage(db,owner,id,mode,pageNumber(p.get("offset")),examples.find(e=>e.id===id),mode==="sightings"?requestedBand(p):null);

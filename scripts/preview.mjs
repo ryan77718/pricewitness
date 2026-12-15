@@ -20,6 +20,10 @@ async function currentWorker() {
 }
 mkdirSync(".sites-runtime",{recursive:true});const DB=localDatabase(process.env.PW_LOCAL_DB||".sites-runtime/preview.sqlite");
 const port=Number(process.env.PORT||4387);
+// The person check is off locally. To try it, set PW_REQUIRE_BOT_CHECK=yes with Cloudflare's published Turnstile
+// test keys in PW_TURNSTILE_SITE_KEY and PW_TURNSTILE_SECRET.
+const env={DB,...(process.env.PW_REQUIRE_BOT_CHECK?{REQUIRE_BOT_CHECK:process.env.PW_REQUIRE_BOT_CHECK,
+  TURNSTILE_SITE_KEY:process.env.PW_TURNSTILE_SITE_KEY,TURNSTILE_SECRET:process.env.PW_TURNSTILE_SECRET}:{})};
 // The large reader files in public/vendor are copied to dist/static by the build and served here as plain files.
 const staticRoot=resolve("dist/static"),staticTypes={".js":"text/javascript; charset=utf-8",".wasm":"application/wasm",".gz":"application/octet-stream",".txt":"text/plain; charset=utf-8"};
 async function serveStatic(req,res){
@@ -37,10 +41,9 @@ createServer(async(req,res)=>{
  try{
   if(await serveStatic(req,res))return;
   const chunks=[];let size=0;for await(const part of req){size+=part.length;if(size>8192){res.writeHead(413);res.end();return}chunks.push(part)}
-  const headers=new Headers();for(const [k,v] of Object.entries(req.headers))if(typeof v==="string"&&!k.startsWith("oai-"))headers.set(k,v);
-  // Loopback development uses a local test identity. The deployed Worker uses the host's authenticated identity.
-  headers.set("oai-authenticated-user-id","local-preview");
+  const headers=new Headers();for(const [k,v] of Object.entries(req.headers))if(typeof v==="string")headers.set(k,v);
+  // The browser sends its own private device code (public/device.js), as on the hosted site.
   const request=new Request("http://127.0.0.1:"+port+req.url,{method:req.method,headers,body:chunks.length?Buffer.concat(chunks):undefined});
-  const response=await (await currentWorker()).fetch(request,{DB});res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
+  const response=await (await currentWorker()).fetch(request,env);res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
  }catch{res.writeHead(500);res.end("Preview error")}
 }).listen(port,"127.0.0.1",()=>console.log("PriceWitness running at http://127.0.0.1:"+port));

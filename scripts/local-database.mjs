@@ -42,6 +42,7 @@ export function localDatabase(path) {
   }
   // Safe to run every time: it only adds an index if it is missing.
   connection.exec(readFileSync(new URL("../drizzle/0005_proof_index.sql", import.meta.url), "utf8"));
+  connection.exec(readFileSync(new URL("../drizzle/0006_comment_reports_owner.sql", import.meta.url), "utf8"));
   class Statement {
     constructor(sql, params = []) {
       this.sql = sql;

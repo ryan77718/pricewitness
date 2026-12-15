@@ -1,6 +1,6 @@
 import {readFile,writeFile,mkdir,readdir,cp,rename,rm} from "node:fs/promises";
 import {createHash} from "node:crypto";
-import {extname} from "node:path";
+import {extname,dirname} from "node:path";
 import {companionZip} from "./companion-zip.mjs";
 const types={".webmanifest":"application/manifest+json",".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".svg":"image/svg+xml",".jpg":"image/jpeg",".png":"image/png",".webp":"image/webp"};
 const assets={};
@@ -25,5 +25,11 @@ const staging = "dist/server/build-" + process.pid + ".tmp";
 await writeFile(staging,"const assets="+JSON.stringify(assets)+";\n"+data+"\n"+api+"\n"+runtime);
 await rename(staging,"dist/server/index.js");
 await rm("dist/static",{recursive:true,force:true});await cp("public/vendor","dist/static/vendor",{recursive:true});
+// On Cloudflare these are served as plain files without running the Worker (wrangler.jsonc), so page views cost
+// nothing and don't count toward the daily request limit. The Worker keeps its own copy for the local preview and tests.
+for(const [name,asset] of Object.entries(assets)){
+  await mkdir(dirname("dist/static/"+name),{recursive:true});await writeFile("dist/static/"+name,Buffer.from(asset.body,"base64"));
+}
+await writeFile("dist/static/_headers",["/*","  X-Content-Type-Options: nosniff","  Referrer-Policy: same-origin","  Permissions-Policy: camera=(), microphone=(), geolocation=()",""].join(String.fromCharCode(10)));
 await cp(".openai/hosting.json","dist/.openai/hosting.json");await cp("drizzle","dist/.openai/drizzle",{recursive:true});
 console.log("Built PriceWitness with "+Object.keys(assets).length+" assets.");

@@ -2,6 +2,8 @@
 .door {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(20px,4vw,64px);align-items:end;
   padding-block:clamp(26px,4vw,54px) clamp(24px,3.4vw,44px);border-bottom:1px solid #bec4b7}
 .door h1 {font:400 clamp(44px,5.4vw,78px)/.98 var(--serif);letter-spacing:-.05em}
+/* Look C (chosen 2026-12-06): one marker underline under the question. Nothing else on the home page is hand-drawn. */
+.mk-under {white-space:nowrap;padding-bottom:.04em;background:url(/mark-underline.png) left 100%/100% .13em no-repeat}
 .door-copy p {margin-top:14px;max-width:46ch;color:var(--muted);font-size:16px;line-height:1.5}
 .door-form {display:grid;gap:9px;min-width:0}
 .door-form label {font:600 11px var(--mono);text-transform:uppercase;letter-spacing:1px;color:#4d574d}

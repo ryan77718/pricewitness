@@ -3,7 +3,7 @@ async function hashText(value) {
   return Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,"0")).join("");
 }
 function validateSpec(raw) {
-  if (!raw || !Object.hasOwn(markets,raw.provider)) throw new InputError("Choose a supported app.");
+  if (!raw || typeof raw.provider!=="string" || !Object.hasOwn(markets,raw.provider)) throw new InputError("Choose a supported app.");
   const provider=raw.provider, policy=markets[provider];
   if (!policy.modes.includes(raw.fulfillment)) throw new InputError("Choose how the offer is fulfilled.");
   // Profiles marked variantOptional (everyday goods) and extras marked optional (barcodes) may be left blank; blank is stored as "".
@@ -68,9 +68,11 @@ async function recordLocalPrice(db, owner, spec, context, data, feed=null) {
   const campaign=feed ? feed.campaign||"" : testCode(data.campaign);
   if(campaign===null) throw new InputError("Use 2 to 40 letters, numbers or dashes for the price check code.");
   const fingerprint=await hashText(JSON.stringify([cents,observed,spec,context,evidence,campaign]));
-  function receipt(row) {
+  // The reply says what the site holds in this price's place (keptState in evidence.js), read after the write.
+  async function receipt(row) {
     if (row.fingerprint!==fingerprint) throw new InputError("This event ID already has a different price or time.",409);
-    return {thread:row.thread};
+    const id=await hashText(JSON.stringify(["local-sighting",owner,row.thread]));
+    return {thread:row.thread,kept:[await keptState(db,{id,thread:row.thread,cents,evidence,campaign,observed})]};
   }
   const previous=db.prepare("SELECT fingerprint,thread FROM local_price_events WHERE source=? AND event_id=?").bind(source,eventId);
   const prior=await previous.first();
@@ -130,8 +132,10 @@ async function feedApi(request,env,path) {
       if(method==="GET") return json({id:feed.id,spec,context:feed.context,campaign:feed.campaign||"",domain:markets[spec.provider].domain,basis:markets[spec.provider].basis,market:marketLabel(spec)});
       return json(await recordLocalPrice(db,feed.owner,spec,feed.context,await feedBody(request),feed));
     }
-    const owner=shopperId(request);
-    if(!owner) throw new InputError("Sign in to manage price feeds.",401);
+    const owner=await shopperId(request);
+    // A browser that has never added anything has no private code yet, so it has no connected apps.
+    if(!owner && method==="GET") return json({feeds:[]});
+    if(!owner) throw noCode();
     if(method==="GET") {
       const rows=await allRows(db.prepare("SELECT id,spec,context,campaign,created,last_received FROM price_feeds WHERE owner=? AND token_hash IS NOT NULL ORDER BY created DESC").bind(owner));
       return json({feeds:rows.map(row=>({...row,spec:JSON.parse(row.spec)}))});
@@ -139,6 +143,7 @@ async function feedApi(request,env,path) {
     const origin=request.headers.get("origin");
     if (origin && origin!==new URL(request.url).origin) throw new InputError("Invalid request origin.",403);
     const data=await feedBody(request);
+    const held=await personCheck(request,env,owner);if(held)return held;
     if(data.action==="disconnect") {
       await db.prepare("UPDATE price_feeds SET token_hash=NULL WHERE id=? AND owner=?").bind(identifier(data.id),owner).run();
       return json({});

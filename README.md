@@ -4,7 +4,7 @@ A community price-comparison site for products, travel, rides and subscriptions.
 
 ## Check a price
 
-The home page opens with **Check a price**. A shopper pastes a link or types the store and item (or shares from a phone), picks the matching item and types the price they saw. The device asks `GET /api/community?mode=answer&id=…` for what *other* people saw (the viewer's own prices are left out) and compares on the device, so the price is never sent unless the shopper taps **Add my price**. The answer is green, orange or gray, with how sure it is, ordinary reasons for a gap and one-minute double-checks (signed out, website versus app, or a friend's link `/?item=…&check=1`). The rules live in `public/answer.js` and on the methods page under "The price check answer"; the screens are in `public/check.js`.
+The home page opens with **Check a price**. A shopper pastes a link or types the store and item (or shares from a phone), picks the matching item and types the price they saw. The device asks `GET /api/community?mode=answer&id=…` for what *other* people saw (the viewer's own prices are left out) and compares on the device, so the price is never sent unless the shopper taps **Add my price**. The answer is green, orange or gray, with how sure it is, ordinary reasons for a gap and one-minute double-checks (signed out, website versus app, or a friend's link `/?item=…&check=1`). The rules live in `public/answer.js` and on the methods page under "The price check answer"; the screens are in `public/check.js`. An add answers `{thread, kept}`, one word per price sent for what the site holds in its place (`keptState` in `worker/evidence.js`), and the screen says a price was added only when `kept` says the site holds it (`addOutcome` in `public/check.js`).
 
 When nothing matches, the shopper starts a new comparison. The form asks only for what it needs (the store, the item with its size, and the price, plus the area for local offers); everything else folds under **Add details**. `public/markets.js` marks which details a store's form can skip (`variantOptional`, `optional: true`), and the Worker accepts those blank. Labelled examples also show the **What can I do?** steps, with nothing counted and sharing turned off.
 
@@ -20,6 +20,19 @@ The reading files are unmodified copies of open-source packages in `public/vendo
 
 When a check comes out orange, **What can I do?** offers three moves the shopper makes themselves: a money-back message for the company, a complaint to paste into the right office's form, and a share picture with words to post (`public/speak.js` holds the wording and the directory of offices and state laws, checked Nov 30, 2026; `public/share-card.js` draws the picture on the device). Taps of "I asked for money back", "I filed it" and "I shared it", and the answers to the 2- and 6-week "did you get money back?" question, are stored as reactions (one per person and comparison) and shown only as totals, once three people have added prices.
 
+## You and stickers
+
+The **You** button opens a private dialog (`profile()` in `public/app.js`; `/?view=you` opens it directly). Its first part, "Your stickers", is filled from `GET /api/community?mode=you` (`readYou` in `worker/read.js`), which answers only for the device code in `X-PW-Device`. The answer is worked out each time from that shopper's own prices and, for the items they are on, a count of different shoppers: how many (up to three) and how many came before this shopper. Nothing is stored: there is no table and no list of stickers, and the answer holds only `stickers`, `did` and, only when the most recently received price is a copy, `copy` (`item` and `title`). Every word and the markup live in `public/you.js`. There are two stickers:
+
+- **Your first price** (`first-price`): the shopper has at least one price on the site that is not marked a copy.
+- **One of an item's first 3 shoppers** (`three-shoppers`): an item has three or more shoppers and this shopper is one of the first three still on it. "First" is the order in which each shopper's earliest counted price still on the item was stored (`rowid`); a store-list price replaced by the same shopper's newer one keeps its place. Stickers follow today's records, so another shopper removing a price can give this sticker or take it away. Only the `YOU_ITEMS` (200) items the shopper most recently added a counted price to are looked at.
+
+A price marked as a copy of another shopper's proof is not a counted price: it counts toward neither sticker and does not make its sender a shopper on the item, the same rule as the item page's "N prices from M people". Removing a price removes a sticker that depended on it.
+
+`did` is about the shopper's newest price: of their prices that are not copies, the one with the latest `received_at`. A row with no `received_at` is older than any row that has one, and ties go to the larger `rowid`; the same order picks the `YOU_ITEMS` items. `did` is `null` when the shopper has no counted price. Otherwise it holds the item's id and title and one of three kinds: `reached` (the item has three or more shoppers and this shopper is one of the first three still on it), `short` (the item has fewer than three shoppers; `needed` is 1 or 2; said only for a typed comparison, a price check, or a clock window that is still running) and `added` (anything else). `copy` is in the answer only when, of all the shopper's prices, copies included, the one with the latest `received_at` (in the same order) is a copy; it holds that price's item id and title. The page then adds a line about that price (`copySentence` in `public/you.js`) after the `did` sentence, in the same paragraph, or on its own when `did` is `null`. Beside that line, the `added` sentence reads "Your newest price that counts toward a sticker is on …" instead of "Your newest price is on …". After a price is added from a price check, the "Added. Thank you." message links to the You page. If the read fails, "Try again" refills only the sticker part (`retryYou` in `public/app.js`).
+
+The pictures are four files in `public`: `sticker-first-price.png`, `sticker-three-shoppers.png`, `mark-underline.png` and `mark-circle.png`. They hold no words; labels and descriptions are written in `public/you.js`. The site's look stays plain, and hand-drawn marks appear in exactly two places: the underline under "fairly?" in the home headline, and the circle round the one number that mattered on the You page. Stickers appear only inside the You page, upright, with no added outline or shadow.
+
 ## Explore prices
 
 The explorer opens with the newest comparison that has at least two sightings. The arrows browse up to four offers, with labeled examples filling any empty places. Select a price tag, bar, or dot to inspect the underlying reports. **Low & high** shows dates and conditions side by side.
@@ -28,11 +41,26 @@ Drag the price marker or type a price to compare it with the middle price and se
 
 ## Run locally
 
-On Windows with Node.js 24 or later, double-click `Start-PriceWitness.cmd` to launch the site. From this directory, run `npm start` and open [PriceWitness](http://127.0.0.1:4387/). There are no packages to install. The loopback preview uses one development identity and persists contributions to `.sites-runtime/preview.sqlite`.
+On Windows with Node.js 24 or later, double-click `Start-PriceWitness.cmd` to launch the site. From this directory, run `npm start` and open [PriceWitness](http://127.0.0.1:4387/). There are no packages to install. As on the hosted site, the browser makes its own private device code the first time it adds something (`public/device.js`); contributions persist to `.sites-runtime/preview.sqlite`. The person check is off locally.
 
 ## Build and check
 
-Run `npm run build` followed by `npm test`. The running local preview picks up the rebuilt Worker on the next request. Tests use an isolated in-memory database. The build creates an ES module Worker under `dist/server` and copies the D1 migrations into the deployment artifact. Hosted writes require the site identity supplied by the hosting platform. Bind D1 as `DB` and apply the tracked migrations on deployment.
+Run `npm run build` followed by `npm test`. The running local preview picks up the rebuilt Worker on the next request. Tests use an isolated in-memory database. The build creates an ES module Worker under `dist/server`, and copies the pages and reading files to `dist/static` to be served as plain files.
+
+## Hosting on Cloudflare
+
+`wrangler.jsonc` holds the settings: one Worker (`dist/server/index.js`) for the server, the pages served as plain files from `dist/static` (they don't run the Worker, so page views don't count toward the daily request limit), and a D1 database bound as `DB` with the migrations in `drizzle`. The free Workers plan is enough for a pilot.
+
+A new device passes Cloudflare's person check (Turnstile) once, before its first contribution. The site asks for it with a `428` answer and the browser loads Turnstile only then. `REQUIRE_BOT_CHECK` is `yes` in `wrangler.jsonc`; until `TURNSTILE_SITE_KEY` is filled in and `TURNSTILE_SECRET` is saved as a secret, adding stays paused rather than unchecked.
+
+First deployment, with Cloudflare's command-line tool (`npx wrangler`):
+
+1. `npx wrangler login`, then `npx wrangler d1 create pricewitness`, and put the database id in `wrangler.jsonc`.
+2. `npx wrangler d1 migrations apply pricewitness --remote`.
+3. Create a Turnstile widget for the site's address in the Cloudflare dashboard. Put its site key in `wrangler.jsonc` and save its secret key with `npx wrangler secret put TURNSTILE_SECRET`.
+4. `npx wrangler deploy`. To keep a test copy private, put a Cloudflare Access login in front of its address.
+
+Apply new migrations (step 2) before deploying code that needs them.
 
 ## Comparison model
 
@@ -40,7 +68,7 @@ Run `npm run build` followed by `npm test`. The running local preview picks up t
 
 Open **Connect an app** to find 45 supported providers across nine sectors. Browse a sector or search across the directory and choose an offer to report or connect. See [the feed research and launch priorities](docs/price-feed-research.md). The Chrome / Edge companion runs on the provider's website after the shopper pairs it and clicks a visible USD price. It sends changes for up to 15 minutes while the tab is visible. Sharing ends when the page navigates, the selected price disappears, the timer expires or the shopper stops it. The companion is supplied as an unpacked extension for this preview.
 
-Compatible apps and shortcuts can use the same connection by sending JSON to `POST /api/price-events` with a scoped bearer token. Each event carries a unique `eventId`, a UTC `observedAt` timestamp and integer `cents`. The connection code is shown once. Disconnecting it revokes future access. The site stores its hash. These are shopper-authorized contributions. Merchant sign-in and provider-issued OAuth connections are outside this build.
+Compatible apps and shortcuts can use the same connection by sending JSON to `POST /api/price-events` with a scoped bearer token. Each event carries a unique `eventId`, a UTC `observedAt` timestamp and integer `cents`. The reply is `{thread, kept}`, and `kept` holds one word for the event's price, read right after the event is handled. `yes` means the site holds this price. `copy` means the site holds this price marked a copy, because another shopper sent the same proof fingerprint first, so price checks leave it out. `other` means that in this price's place the site holds a different price from the same shopper. `no` means the site holds nothing in its place, as when the shopper removed the price before the event was sent again. The connection code is shown once. Disconnecting it revokes future access. The site stores its hash. These are shopper-authorized contributions. Merchant sign-in and provider-issued OAuth connections are outside this build.
 
 The installable web app accepts shared links or text from the Android share sheet on supporting browsers. It extracts a recognized provider and an unambiguous amount, then opens an editable draft. The shopper reviews the offer, location and price before publishing.
 
@@ -48,7 +76,7 @@ All observations use USD. Travel forms use storefront country, airports or prope
 
 A comparison matches the retailer, item, variant or itinerary, category, and currency. The price gap equals (highest minus lowest) divided by lowest. The app shows a monetary difference when the lowest price is zero. Account context and fees are supplied by the contributor. Examples are labeled and cannot be mixed with real price sightings.
 
-The application stores a site-specific identity for ownership and private saves. Public rows show the contributor's chosen alias. It does not request retailer credentials or use external analytics scripts.
+There are no accounts. The first time a browser adds a price, saves an item, comments or connects an app, it makes a private random code and keeps it on the device (`public/device.js`). It sends the code as `X-PW-Device`; the server stores only its SHA-256 fingerprint, which links a shopper to their own prices and private saves (`shopperId` in `worker/api.js`). Public rows show the contributor's chosen alias. It does not request retailer credentials or use external analytics scripts.
 
 ### Evidence, privacy and price checks
 
@@ -62,13 +90,13 @@ To stamp a completed day's list with two RFC 3161 timestamp services, run `node 
 
 ### Keeping the data honest
 
-One person can add up to 100 prices and post up to 20 comments in any 24 hours (connected apps are not counted toward the price limit), and have up to 30 apps connected. In a shopper's first 7 days the limits are 20 prices, 5 comments and 3 apps; their prices still show right away. The first week is worked out from the shopper's own records each time (`isNewShopper` in `worker/api.js`), so nothing new is stored, and every rule works on the one id `shopperId` returns, whatever sign-in the site ends up using. A screenshot or page fingerprint is never checked by the site, so it adds nothing to how sure an answer is; a fingerprint another shopper sent first marks the new price as a copy, listed at level 0 and not counted as another shopper (`proofLevel` in `worker/evidence.js`, `copiedSQL` in `worker/read.js`). A price more than 3 times the middle price, or under a third of it, is labelled "Far from the other prices" once a comparison has 4 prices. It still shows on the chart and in the list, but the gap, the "$X apart" headline and the private price check's usual range leave it out (`farFromMiddle` in `public/data.js`, applied by `worker/read.js`; the answer says how many were left out). Anyone signed in can report someone else's comment once, and a comment reported by 3 different people is hidden from everyone but its author. The methods page explains these under "Keeping the data honest" and "Evidence levels".
+One person can add up to 100 prices and post up to 20 comments in any 24 hours (connected apps are not counted toward the price limit), and have up to 30 apps connected. In a shopper's first 7 days the limits are 20 prices, 5 comments and 3 apps; their prices still show right away. The first week is worked out from the shopper's own records each time (`isNewShopper` in `worker/api.js`), so nothing new is stored, and every rule works on the one id `shopperId` returns: the fingerprint of the device's private code. A screenshot or page fingerprint is never checked by the site, so it adds nothing to how sure an answer is; a fingerprint another shopper sent first marks the new price as a copy, listed at level 0 and not counted as another shopper (`proofLevel` in `worker/evidence.js`, `copiedSQL` in `worker/read.js`). A price more than 3 times the middle price, or under a third of it, is labelled "Far from the other prices" once a comparison has 4 prices. It still shows on the chart and in the list, but the gap, the "$X apart" headline and the private price check's usual range leave it out (`farFromMiddle` in `public/data.js`, applied by `worker/read.js`; the answer says how many were left out). Each device can report someone else's comment once, and a comment reported from 3 different devices is hidden from everyone but its author. The methods page explains these under "Keeping the data honest" and "Evidence levels".
 
 A price check code (for example `clt-grocery-1`) groups reports from one organized test into their own comparisons, with no clock windows. Volunteers can open `/?test=clt-grocery-1` to have the code filled in. Connected feeds take the code when they are created.
 
 ## Status
 
-PriceWitness is an early prototype. It runs locally and has no public users yet. Sign-in currently relies on the identity supplied by the hosting platform, and the browser companion is loaded as an unpacked extension. Expect things to change.
+PriceWitness is an early prototype. It runs locally and has no public users yet; the Cloudflare settings are ready but nothing has been deployed. The browser companion is loaded as an unpacked extension. Expect things to change.
 
 ## Contact
 

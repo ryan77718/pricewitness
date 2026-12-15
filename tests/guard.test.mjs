@@ -2,8 +2,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {localDatabase} from "../scripts/local-database.mjs";
-import worker, {PRICE_LIMIT_PER_DAY, COMMENT_LIMIT_PER_DAY, HIDE_AFTER_REPORTS} from "../dist/server/index.js";
+import {exampleWorker} from "./example-stores.mjs";
+const {default: worker, PRICE_LIMIT_PER_DAY, COMMENT_LIMIT_PER_DAY, HIDE_AFTER_REPORTS} = await exampleWorker();
 import {answerFor, answerWords} from "../public/answer.js";
+import {deviceKey, ownerOf} from "./device.mjs";
 
 const origin = "https://pricewitness.test";
 const PRICE_LIMIT_TEXT = "You've added 100 prices in the last 24 hours, the most allowed. Please try again tomorrow.";
@@ -13,14 +15,14 @@ const twoDaysAgo = () => new Date(Date.now()-2*86400000).toISOString();
 const quote = (cents=1000) => ({cents, context:"", seen:today()});
 // Made-up example item, not a real sighting.
 const item = {action:"quote", merchant:"Example Marketplace", title:"Example kettle", category:"Retail", variant:"1.7 litre", currency:"USD"};
-const chewy = {provider:"Chewy", offer:"Example dog food 30 lb", variant:"Example flavor", productCode:"", fulfillment:"Shipping", destinationZip:"28202"};
+const food = {provider:"Example Pet Shop", offer:"Example dog food 30 lb", variant:"Example flavor", productCode:"", fulfillment:"Shipping", destinationZip:"28202"};
 
 function setup(t) {
   const DB = localDatabase(":memory:");
   t.after(() => DB.close());
   async function call(path, {owner, token, body}={}) {
     const headers = new Headers({"Content-Type":"application/json", Origin:origin});
-    if (owner) headers.set("oai-authenticated-user-id", owner);
+    if (owner) headers.set("x-pw-device", deviceKey(owner));
     if (token) headers.set("Authorization", "Bearer "+token);
     const req = new Request(origin+path, {method:body ? "POST" : "GET", headers, body:body ? JSON.stringify(body) : undefined});
     const response = await worker.fetch(req, {DB});
@@ -35,7 +37,7 @@ function setup(t) {
   const count = (sql, ...args) => DB.prepare(sql).bind(...args).first().n;
   // A shopper past their first week: an app they connected 8 days ago and have since disconnected.
   const settle = owner => DB.prepare("INSERT OR IGNORE INTO price_feeds(id,owner,spec,context,token_hash,created) VALUES(?,?,'{}','',NULL,?)")
-    .bind("settled-"+owner, owner, new Date(Date.now()-8*86400000).toISOString()).run();
+    .bind("settled-"+owner, ownerOf(owner), new Date(Date.now()-8*86400000).toISOString()).run();
   return {DB, call, community, read, publish, add, count, observedAt, settle};
 }
 
@@ -51,14 +53,14 @@ test("each person can add at most 100 prices in 24 hours; retries are harmless a
   assert.equal((await add("a", "single-1")).status, 200);
   const refused = await add("a", "single-2");
   assert.deepEqual([refused.status, refused.error], [429, PRICE_LIMIT_TEXT]);
-  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='a'"), 100);
+  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='"+ownerOf("a")+"'"), 100);
   // Sending the same prices again (a retry) is not refused and adds nothing.
   assert.equal((await add("a", "pair-0", 2)).status, 200);
   assert.equal((await add("a", "single-1")).status, 200);
-  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='a'"), 100);
+  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='"+ownerOf("a")+"'"), 100);
   assert.equal((await add("b", "first")).status, 200);
   // Prices added more than 24 hours ago no longer count.
-  DB.prepare("UPDATE observations SET received_at=? WHERE rowid IN (SELECT rowid FROM observations WHERE owner='a' ORDER BY rowid LIMIT 2)").bind(twoDaysAgo()).run();
+  DB.prepare("UPDATE observations SET received_at=? WHERE rowid IN (SELECT rowid FROM observations WHERE owner='"+ownerOf("a")+"' ORDER BY rowid LIMIT 2)").bind(twoDaysAgo()).run();
   assert.equal((await add("a", "later", 2)).status, 200);
   assert.equal((await add("a", "later-still")).status, 429);
 });
@@ -67,22 +69,22 @@ test("prices from the price check count toward the limit; a connected app's pric
   const {call, publish, add, count, observedAt, settle} = setup(t);
   settle("c");
   // A connected app (posting with its connection code) is not limited, and its prices do not use up the 100.
-  const {token, status} = await call("/api/feeds", {owner:"c", body:{action:"connect", spec:{...chewy, offer:"Example bird seed"}, context:""}});
+  const {token, status} = await call("/api/feeds", {owner:"c", body:{action:"connect", spec:{...food, offer:"Example bird seed"}, context:""}});
   assert.equal(status, 201);
   const fromApp = eventId => call("/api/price-events", {token, body:{eventId, cents:1299, observedAt}});
   assert.equal((await fromApp("feed-1")).status, 200);
-  const first = await publish("c", chewy, "manual-1");
+  const first = await publish("c", food, "manual-1");
   assert.equal(first.status, 200);
   for (let i=0; i<49; i++) await add("c", "pair-"+i, 2);
   assert.equal((await add("c", "single")).status, 200);
-  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='c' AND channel IS NOT 'Connected app'"), 100);
+  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='"+ownerOf("c")+"' AND channel IS NOT 'Connected app'"), 100);
   assert.equal((await add("c", "one-too-many")).status, 429);
-  const refused = await publish("c", {...chewy, offer:"Example cat food"}, "manual-2");
+  const refused = await publish("c", {...food, offer:"Example cat food"}, "manual-2");
   assert.deepEqual([refused.status, refused.error], [429, PRICE_LIMIT_TEXT]);
   // A retry, or a new price that replaces this person's own price in the same comparison, adds no row.
-  assert.equal((await publish("c", chewy, "manual-1")).thread, first.thread);
-  assert.equal((await publish("c", chewy, "manual-3")).thread, first.thread);
-  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='c'"), 101);
+  assert.equal((await publish("c", food, "manual-1")).thread, first.thread);
+  assert.equal((await publish("c", food, "manual-3")).thread, first.thread);
+  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='"+ownerOf("c")+"'"), 101);
   // The connected app keeps working after the limit is reached.
   assert.equal((await fromApp("feed-2")).status, 200);
 });
@@ -100,8 +102,8 @@ test("each person can post at most 20 comments in 24 hours", async t => {
   // A retry of a comment already posted is harmless; other people can still comment.
   assert.equal((await say("b", "c-0")).status, 200);
   assert.equal((await say("a", "c-0")).status, 200);
-  assert.equal(count("SELECT COUNT(*) AS n FROM comments WHERE owner='b'"), 20);
-  DB.prepare("UPDATE comments SET created=? WHERE rowid IN (SELECT rowid FROM comments WHERE owner='b' ORDER BY rowid LIMIT 1)").bind(twoDaysAgo()).run();
+  assert.equal(count("SELECT COUNT(*) AS n FROM comments WHERE owner='"+ownerOf("b")+"'"), 20);
+  DB.prepare("UPDATE comments SET created=? WHERE rowid IN (SELECT rowid FROM comments WHERE owner='"+ownerOf("b")+"' ORDER BY rowid LIMIT 1)").bind(twoDaysAgo()).run();
   assert.equal((await say("b", "c-21")).status, 200);
   assert.equal((await say("b", "c-22")).status, 429);
 });
@@ -166,11 +168,11 @@ test("a comment reported by 3 people is hidden from everyone but its author and 
 
 test("everyday goods may leave out the details and barcode, and still group by the offer name", async t => {
   const {call, community, read, publish} = setup(t);
-  const first = await publish("a", {...chewy, variant:"", productCode:""});
+  const first = await publish("a", {...food, variant:"", productCode:""});
   assert.equal(first.status, 200);
-  const {variant, productCode, ...bare} = chewy;
+  const {variant, productCode, ...bare} = food;
   assert.equal((await publish("b", {...bare, offer:"  example DOG food   30 lb"})).thread, first.thread);
-  assert.equal((await publish("c", {...chewy, variant:"  ", productCode:"  "})).thread, first.thread);
+  assert.equal((await publish("c", {...food, variant:"  ", productCode:"  "})).thread, first.thread);
   assert.notEqual((await publish("d", {...bare, offer:"Example cat food"})).thread, first.thread);
   const {item:stored} = await read({mode:"item", id:first.thread});
   assert.equal(stored.count, 3);
@@ -183,7 +185,7 @@ test("everyday goods may leave out the details and barcode, and still group by t
   assert.equal((await publish("g", {...bare, productCode:"1".repeat(49)})).status, 400);
   // Connecting an app accepts the same blanks; profiles without optional details still require them.
   assert.equal((await call("/api/feeds", {owner:"h", body:{action:"connect", spec:bare, context:""}})).status, 201);
-  const ride = {provider:"Uber", offer:"UberX", variant:"", originZip:"28205", destinationZip:"28208", fulfillment:"On demand"};
+  const ride = {provider:"Example Ride App", offer:"Example ride", variant:"", originZip:"28205", destinationZip:"28208", fulfillment:"On demand"};
   assert.equal((await publish("h", ride)).status, 400);
 
   // A new comparison typed on the website may leave out the item details.

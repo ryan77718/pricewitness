@@ -1,19 +1,21 @@
 // Guards that keep extra accounts and invented proof from counting: lower limits in a shopper's first week,
-// proof fingerprints copied from another shopper, and one place that reads who is signed in.
+// proof fingerprints copied from another shopper, and one place that reads who is adding (the device code).
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {localDatabase} from "../scripts/local-database.mjs";
-import worker, {shopperId, NEW_SHOPPER_DAYS, NEW_PRICE_LIMIT_PER_DAY, NEW_COMMENT_LIMIT_PER_DAY, NEW_FEED_LIMIT,
-  PRICE_LIMIT_PER_DAY, FEED_LIMIT} from "../dist/server/index.js";
+import {exampleWorker} from "./example-stores.mjs";
+const {default: worker, shopperId, NEW_SHOPPER_DAYS, NEW_PRICE_LIMIT_PER_DAY, NEW_COMMENT_LIMIT_PER_DAY, NEW_FEED_LIMIT,
+  PRICE_LIMIT_PER_DAY, FEED_LIMIT} = await exampleWorker();
 import {evidenceBadges} from "../public/evidence-form.js";
 import {copiedProofLabel, evidenceTierLabels} from "../public/evidence.js";
+import {deviceKey, ownerOf} from "./device.mjs";
 
 const origin = "https://pricewitness.test";
 const today = () => new Date().toISOString().slice(0,10);
 const daysAgo = n => new Date(Date.now()-n*86400000).toISOString();
 // Made-up example items and prices, not real sightings.
 const item = {action:"quote", merchant:"Example Marketplace", title:"Example kettle", category:"Retail", variant:"1.7 litre", currency:"USD"};
-const chewy = {provider:"Chewy", offer:"Example dog food 30 lb", variant:"Example flavor", productCode:"", fulfillment:"Shipping", destinationZip:"28202"};
+const food = {provider:"Example Pet Shop", offer:"Example dog food 30 lb", variant:"Example flavor", productCode:"", fulfillment:"Shipping", destinationZip:"28202"};
 const proof = letter => letter.repeat(64);
 
 function setup(t) {
@@ -21,7 +23,7 @@ function setup(t) {
   t.after(() => DB.close());
   async function call(path, {owner, token, body}={}) {
     const headers = new Headers({"Content-Type":"application/json", Origin:origin});
-    if (owner) headers.set("oai-authenticated-user-id", owner);
+    if (owner) headers.set("x-pw-device", deviceKey(owner));
     if (token) headers.set("Authorization", "Bearer "+token);
     const response = await worker.fetch(new Request(origin+path, {method:body ? "POST" : "GET", headers, body:body ? JSON.stringify(body) : undefined}), {DB});
     return {status:response.status, ...await response.json()};
@@ -32,7 +34,7 @@ function setup(t) {
     community(owner, {...item, title, key, quotes:Array.from({length:n}, (_, i) => ({cents:1000+i, context:"", seen:today(), ...evidence}))});
   const observedAt = new Date(Date.now()-60000).toISOString();
   const publish = (owner, spec, eventId, extra={}) => call("/api/feeds", {owner, body:{action:"publish", spec, context:"", eventId, cents:4599, observedAt, ...extra}});
-  const connect = (owner, offer) => call("/api/feeds", {owner, body:{action:"connect", spec:{...chewy, offer}, context:""}});
+  const connect = (owner, offer) => call("/api/feeds", {owner, body:{action:"connect", spec:{...food, offer}, context:""}});
   const count = (sql, ...args) => DB.prepare(sql).bind(...args).first().n;
   return {DB, call, community, read, add, publish, connect, count, observedAt};
 }
@@ -49,16 +51,16 @@ test("a shopper's first week has lower daily limits; prices still show, and the 
     first ??= reply.thread;
   }
   assert.equal((await read({mode:"item", id:first}, "someone-else")).item.count, 2);
-  for (const reply of [await add("new", "one-more"), await publish("new", chewy, "tap-1")])
+  for (const reply of [await add("new", "one-more"), await publish("new", food, "tap-1")])
     assert.deepEqual([reply.status, reply.error], [429, NEW_PRICE_TEXT]);
   // A retry of a price already added is never refused.
   assert.equal((await add("new", "pair-0", {n:2, title:"Example kettle 0"})).status, 200);
-  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='new'"), 20);
+  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='"+ownerOf("new")+"'"), 20);
   // Someone else's older records don't end this shopper's first week; their own do.
   await add("old-timer", "old", {title:"Example toaster"});
-  DB.prepare("UPDATE observations SET received_at=? WHERE owner='old-timer'").bind(daysAgo(8)).run();
+  DB.prepare("UPDATE observations SET received_at=? WHERE owner='"+ownerOf("old-timer")+"'").bind(daysAgo(8)).run();
   assert.equal((await add("new", "still-new")).status, 429);
-  DB.prepare("UPDATE observations SET received_at=? WHERE rowid=(SELECT MIN(rowid) FROM observations WHERE owner='new')").bind(daysAgo(NEW_SHOPPER_DAYS+1)).run();
+  DB.prepare("UPDATE observations SET received_at=? WHERE rowid=(SELECT MIN(rowid) FROM observations WHERE owner='"+ownerOf("new")+"')").bind(daysAgo(NEW_SHOPPER_DAYS+1)).run();
   // Settled: 19 prices in the last 24 hours, and the usual limit of 100 applies.
   assert.equal(PRICE_LIMIT_PER_DAY, 100);
   for (let i=0; i<40; i++) assert.equal((await add("new", "later-"+i, {n:2, title:"Example lamp "+i})).status, 200, "pair "+i);
@@ -129,23 +131,24 @@ test("a proof fingerprint another shopper already sent is a copy: listed at leve
   const {answer} = await read({mode:"answer", id:first.thread}, "viewer");
   assert.deepEqual([answer.n, answer.people], [3, 3]);
   // The record fingerprint carries the level the site gave, so the public daily list holds level 0 for the copy.
-  const row = DB.prepare("SELECT tier,proof_hash FROM observations WHERE owner='bea'").first();
+  const row = DB.prepare("SELECT tier,proof_hash FROM observations WHERE owner='"+ownerOf("bea")+"'").first();
   assert.deepEqual([row.tier, row.proof_hash], [0, proof("a")]);
 
   // The same check on one-tap prices and connected apps.
-  const tapped = await publish("eve", chewy, "tap-1", {proofHash:proof("a")});
+  const tapped = await publish("eve", food, "tap-1", {proofHash:proof("a")});
   assert.equal(tapped.status, 200);
   assert.equal((await tierOf(tapped.thread, "eve")).tier, 0);
-  const app = await call("/api/feeds", {owner:"ann", body:{action:"connect", spec:{...chewy, offer:"Example cat food"}, context:""}});
+  const app = await call("/api/feeds", {owner:"ann", body:{action:"connect", spec:{...food, offer:"Example cat food"}, context:""}});
   const fromApp = await call("/api/price-events", {token:app.token, body:{eventId:"e1", cents:1299, observedAt, proofHash:proof("a")}});
   assert.equal((await tierOf(fromApp.thread, "ann")).tier, 2);
-  const other = await call("/api/feeds", {owner:"fay", body:{action:"connect", spec:{...chewy, offer:"Example cat food"}, context:""}});
+  const other = await call("/api/feeds", {owner:"fay", body:{action:"connect", spec:{...food, offer:"Example cat food"}, context:""}});
   await call("/api/price-events", {token:other.token, body:{eventId:"e1", cents:1299, observedAt, proofHash:proof("a")}});
   const local = (await read({mode:"item", id:fromApp.thread}, "viewer")).item;
   assert.deepEqual(local.quotes.map(q => [q.tier, q.proof_copied]).sort(), [[0, 1], [2, 0]]);
   assert.equal(local.shoppers, 1);
 });
 
+// With no accounts, a shopper is a device: three brand-new device codes are three shoppers.
 test("brand-new shoppers count toward the 3-shopper rules right away", async t => {
   const {read, add} = setup(t);
   const setup3 = {conditions:{signedIn:"yes"}};
@@ -158,8 +161,10 @@ test("brand-new shoppers count toward the 3-shopper rules right away", async t =
   assert.equal((await read({mode:"answer", id:first.thread}, "viewer")).answer.people, 3);
 });
 
-test("who is signed in is read in one place, so another sign-in changes only that", () => {
-  const request = id => new Request(origin, {headers:id ? {"oai-authenticated-user-id":id} : {}});
-  assert.equal(shopperId(request("shopper-1")), "shopper-1");
-  assert.equal(shopperId(request("")), "");
+test("who is adding is read in one place: the device's private code, kept only as a fingerprint", async () => {
+  const request = headers => new Request(origin, {headers});
+  assert.equal(await shopperId(request({"x-pw-device":deviceKey("shopper-1")})), ownerOf("shopper-1"));
+  assert.equal(await shopperId(request({})), "");
+  // The old hosting header is ignored, so no one can claim to be someone else by sending it.
+  assert.equal(await shopperId(request({"oai-authenticated-user-id":"shopper-1"})), "");
 });

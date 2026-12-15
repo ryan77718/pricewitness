@@ -4,8 +4,11 @@ import {runInNewContext} from "node:vm";
 import {readFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {localDatabase} from "../scripts/local-database.mjs";
-import worker from "../dist/server/index.js";
+import {exampleWorker, addExampleStores} from "./example-stores.mjs";
+const {default: worker} = await exampleWorker();
+addExampleStores();
 import {readFacts,findNotice,readCartTotals,looksLikeCart,parseAmount,toCents,hasPrice,storeFor,siteOrigin,captureRecord,helperLink,LINK_FIELDS} from "../companion/reader.js";
+import {deviceKey, ownerOf} from "./device.mjs";
 
 function storage() {
   const state={};
@@ -28,9 +31,9 @@ class Element {
 
 test("paired companion requires price confirmation and sends only changing visible prices to its scoped feed",async t=>{
   const DB=localDatabase(":memory:");t.after(()=>DB.close());
-  const endpoint="https://price.test/api/price-events", providerURL="https://www.target.com/p/example";
-  const req=new Request("https://price.test/api/feeds",{method:"POST",headers:{"content-type":"application/json","oai-authenticated-user-id":"tester"},body:JSON.stringify({
-    action:"connect",context:"No membership",spec:{offer:"Tea",variant:"20 bags, Target",provider:"Target",originZip:"28205",branch:"Store 183",fulfillment:"Pickup"}
+  const endpoint="https://price.test/api/price-events", providerURL="https://www.superstore.example/p/example";
+  const req=new Request("https://price.test/api/feeds",{method:"POST",headers:{"content-type":"application/json","x-pw-device":deviceKey("tester")},body:JSON.stringify({
+    action:"connect",context:"No membership",spec:{offer:"Tea",variant:"20 bags",provider:"Example Superstore",originZip:"28205",branch:"Store 183",fulfillment:"Pickup"}
   })});
   const {token}=await (await worker.fetch(req,{DB})).json();
   const transmissions=[];
@@ -60,7 +63,7 @@ test("paired companion requires price confirmation and sends only changing visib
   assert.deepEqual(await send({action:"pair",endpoint,token},popup),{});
   const paired=await send({action:"state"},popup);assert.equal(paired.choices.length,1);
   assert.ok(!JSON.stringify(paired).includes(token));
-  activeUrl="https://www.walmart.com/some-offer";
+  activeUrl="https://www.cornershop.example/some-offer";
   assert.ok((await send({action:"pick",tabId:42},popup)).error);
   activeUrl=providerURL;
   assert.deepEqual(await send({action:"pick",tabId:42},popup),{});

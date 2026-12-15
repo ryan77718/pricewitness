@@ -1,8 +1,11 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import worker from "../dist/server/index.js";
+import {exampleWorker, addExampleStores} from "./example-stores.mjs";
+const {default: worker} = await exampleWorker();
+addExampleStores();
 import {localDatabase} from "../scripts/local-database.mjs";
 import {answerFor,answerWords,sureness,usualRange,whenPhrase,readLink,readWhat,searchPlan,pairWords,readMoney,ordinaryReasons} from "../public/answer.js";
+import {deviceKey, ownerOf} from "./device.mjs";
 
 const usd = cents => "$" + (cents / 100).toFixed(cents % 100 ? 2 : 0);
 const stats = extra => ({category:"Rides", n:5, people:5, low:2800, p10:2800, median:2950, p90:3100, high:3100, proof:0,
@@ -58,12 +61,14 @@ test("links, shared text and typed words become a store, an item number, item wo
   assert.equal(readLink("https://www.bestbuy.com/site/apple-airpods-pro-2/6447382.p?skuId=6447382").code, "6447382");
   assert.deepEqual(readLink("https://shop.example.org/item?sku=AB-1234"), {provider:"", site:"shop.example.org", code:"AB-1234", name:""});
   assert.equal(readLink("not a link"), null);
-  const shared = readWhat("My Uber trip $36.50 https://www.uber.com/ride");
-  assert.equal(shared.provider, "Uber");
+  const shared = readWhat("My Example Ride App trip $36.50 https://www.rideapp.example/ride");
+  assert.equal(shared.provider, "Example Ride App");
   assert.equal(shared.cents, 3650);
-  const typed = readWhat("Harris Teeter eggs $4.99");
-  assert.deepEqual([typed.provider, typed.cents, typed.words], ["Harris Teeter", 499, "Harris Teeter eggs"]);
-  assert.deepEqual(searchPlan(typed), ["Harris Teeter eggs", "Harris Teeter", "eggs"]);
+  const typed = readWhat("Example Grocer eggs $4.99");
+  assert.deepEqual([typed.provider, typed.cents, typed.words], ["Example Grocer", 499, "Example Grocer eggs"]);
+  assert.deepEqual(searchPlan(typed), ["Example Grocer eggs", "Example Grocer", "eggs"]);
+  assert.deepEqual(searchPlan(readWhat("example ride app to the airport")), ["example ride app to the airport", "example ride app airport", "Example Ride App", "airport"]);
+  // A short one-word store name is read too. It is a real store, so no price is written beside it.
   assert.deepEqual(searchPlan(readWhat("uber to the airport")), ["uber to the airport", "uber airport", "Uber", "airport"]);
   assert.deepEqual(searchPlan(readWhat("https://www.amazon.com/Sony-WH-1000XM5-Headphones/dp/B09XS7JWHH")),
     ["B09XS7JWHH", "Sony WH 1000XM5 Headphones", "Amazon"]);
@@ -74,8 +79,8 @@ test("links, shared text and typed words become a store, an item number, item wo
 });
 
 test("a price typed or shared is never left in the search words", () => {
-  for (const [text, cents] of [["Uber to the airport 36.50", 3650], ["Total: 36.50 USD Uber", 3650], ["Lyft ride 36 dollars", 3600],
-    ["Uber $36", 3600], ["USD 1,234.50 laptop", 123450], ["Uber €36", null], ["£20 lunch", null]]) {
+  for (const [text, cents] of [["Example Ride App to the airport 36.50", 3650], ["Total: 36.50 USD Example Ride App", 3650], ["Example Cab App ride 36 dollars", 3600],
+    ["Example Ride App $36", 3600], ["USD 1,234.50 laptop", 123450], ["Example Ride App €36", null], ["£20 lunch", null]]) {
     const what = readWhat(text);
     assert.equal(what.cents, cents, text);
     for (const q of searchPlan(what)) assert.doesNotMatch(q, /\d/, text + " searched " + q);
@@ -84,9 +89,9 @@ test("a price typed or shared is never left in the search words", () => {
   assert.equal(readWhat("ground beef 2 pounds").words, "ground beef 2 pounds");
   assert.equal(readWhat("iPhone 15 128GB").words, "iPhone 15 128GB");
   // Shared text is read for the store, link and price only: no order numbers, names or addresses are searched.
-  const shared = readWhat("Order #123-4567 for Pat Doe, 12 Elm St. Uber total $36.50", {shared:true});
-  assert.deepEqual([shared.provider, shared.cents, shared.words], ["Uber", 3650, ""]);
-  assert.deepEqual(searchPlan(shared), ["Uber"]);
+  const shared = readWhat("Order #123-4567 for Pat Doe, 12 Elm St. Example Ride App total $36.50", {shared:true});
+  assert.deepEqual([shared.provider, shared.cents, shared.words], ["Example Ride App", 3650, ""]);
+  assert.deepEqual(searchPlan(shared), ["Example Ride App"]);
   assert.deepEqual(searchPlan(readWhat("Pat's order 555-1212", {shared:true})), []);
 });
 
@@ -95,7 +100,7 @@ function fixture(t) {
   t.after(() => DB.close());
   return async function call(path, owner, body, params = {}) {
     const headers = {"content-type":"application/json", origin:"https://pricewitness.test"};
-    if (owner) headers["oai-authenticated-user-id"] = owner;
+    if (owner) headers["x-pw-device"] = deviceKey(owner);
     const req = new Request("https://pricewitness.test" + path + "?" + new URLSearchParams(params), {headers, method:body ? "POST" : "GET", body:body ? JSON.stringify(body) : undefined});
     const response = await worker.fetch(req, {DB});
     return {status:response.status, ...await response.json()};
@@ -139,12 +144,12 @@ test("the answer read returns only other people's prices, never the viewer's own
 
 test("ride answers gather the same offer from nearby windows and round other people's times", async t => {
   const call = fixture(t);
-  const spec = {provider:"Uber", offer:"UberX", variant:"Uptown to the airport", fulfillment:"On demand", originZip:"28202", destinationZip:"28208"};
+  const spec = {provider:"Example Ride App", offer:"Example ride", variant:"Uptown to the airport", fulfillment:"On demand", originZip:"28202", destinationZip:"28208"};
   const ride = (owner, minutesAgo, cents, extra = {}) => call("/api/feeds", owner, {action:"publish", spec:{...spec, ...extra}, context:"",
     eventId:"e-" + owner, cents, observedAt:new Date(Date.now() - minutesAgo * 60000).toISOString()});
   const latest = await ride("a", 10, 3600);
   assert.equal(latest.status, 200);
-  await ride("b", 50, 2900, {offer:"uberx "});
+  await ride("b", 50, 2900, {offer:"example RIDE "});
   await ride("c", 100, 3000);
   await ride("d", 200, 1000);
   await ride("e", 20, 5000, {destinationZip:"28209"});
