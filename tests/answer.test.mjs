@@ -184,7 +184,7 @@ test("matches holding more of the shopper's words come first", () => {
   assert.deepEqual(rankMatches([second, first], readWhat("oat milk")).map(t => t.id), ["2", "1"]);
   // A link has no words, so the rows come back as they were.
   const rows = [headphones, oat];
-  assert.equal(rankMatches(rows, readWhat("https://www.amazon.com/Sony-WH-1000XM5-Headphones/dp/B09XS7JWHH")), rows);
+  assert.equal(rankMatches(rows, readWhat("https://shop.example.org/item?sku=AB-1234")), rows);
 });
 
 test("typing store, item and size finds the item", async t => {
