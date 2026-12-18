@@ -35,7 +35,7 @@ export async function ownerEmail(request, env) {
     const signed = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, fromBase64url(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
     const now = Date.now() / 1000, auds = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
     if (!signed || claims.iss !== "https://" + team || !auds.includes(aud) || !(claims.exp > now) || (claims.nbf != null && claims.nbf > now + 60)) return "";
-    const email = String(claims.email || "").trim().toLowerCase();
+    const email = typeof claims.email === "string" ? claims.email.trim().toLowerCase() : "";
     return owners.includes(email) ? email : "";
   } catch { return ""; }
 }

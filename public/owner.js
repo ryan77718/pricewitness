@@ -59,7 +59,7 @@ function filter() {
 const asks = {
   "remove-price": () => "Remove this price for everyone? This can't be undone here.",
   "remove-comment": () => "Remove this comment for everyone? This can't be undone here.",
-  "remove-item": el => "Remove this item and its " + el.dataset.prices + " prices and " + el.dataset.comments + " comments for everyone? This can't be undone here.",
+  "remove-item": el => "Remove this item and its " + plural(Number(el.dataset.prices), "price") + " and " + plural(Number(el.dataset.comments), "comment") + " for everyone? This can't be undone here.",
   "show-comment": () => "Show this comment to everyone again? Its reports are cleared, so people can report it again."
 };
 document.addEventListener("click", async event => {
