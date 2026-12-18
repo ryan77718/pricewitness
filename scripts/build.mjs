@@ -18,7 +18,7 @@ const extension=await companionZip();
 assets["price-companion.zip"]={type:"application/zip",etag:'"'+createHash("sha256").update(extension).digest("hex")+'"',body:extension.toString("base64")};
 const shared=[providers.toString("utf8"),...await Promise.all(["data","markets","share-draft","evidence"].map(name=>readFile("public/"+name+".js","utf8")))];
 const data=shared.join("\n").replace(/^export /gm,"").replace(/^import .*?;\r?$/gm,"");
-const api = (await Promise.all(["examples","api","read","feeds","evidence"].map(name=>readFile("worker/"+name+".js","utf8")))).join("\n");
+const api = (await Promise.all(["examples","api","read","feeds","evidence","owner"].map(name=>readFile("worker/"+name+".js","utf8")))).join("\n");
 const runtime=await readFile("worker/router.js","utf8");
 await mkdir("dist/server",{recursive:true});await mkdir("dist/.openai",{recursive:true});
 const staging = "dist/server/build-" + process.pid + ".tmp";
@@ -30,6 +30,6 @@ await rm("dist/static",{recursive:true,force:true});await cp("public/vendor","di
 for(const [name,asset] of Object.entries(assets)){
   await mkdir(dirname("dist/static/"+name),{recursive:true});await writeFile("dist/static/"+name,Buffer.from(asset.body,"base64"));
 }
-await writeFile("dist/static/_headers",["/*","  X-Content-Type-Options: nosniff","  Referrer-Policy: same-origin","  Permissions-Policy: camera=(), microphone=(), geolocation=()",""].join(String.fromCharCode(10)));
+await writeFile("dist/static/_headers",["/*","  X-Content-Type-Options: nosniff","  Referrer-Policy: same-origin","  Permissions-Policy: camera=(), microphone=(), geolocation=()","  X-Frame-Options: DENY","  Content-Security-Policy: frame-ancestors 'none'",""].join(String.fromCharCode(10)));
 await cp(".openai/hosting.json","dist/.openai/hosting.json");await cp("drizzle","dist/.openai/drizzle",{recursive:true});
 console.log("Built PriceWitness with "+Object.keys(assets).length+" assets.");

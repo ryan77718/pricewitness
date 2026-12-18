@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#faf9f5">
+  <meta name="robots" content="noindex">
+  <meta name="description" content="Owner tools for PriceWitness: remove a price, a comment or an item.">
+  <title>PriceWitness — Owner tools</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/methods.css">
+</head>
+<body>
+<header class="mast"><div class="wrap mast-inner">
+  <a class="brand" href="/" aria-label="PriceWitness home"><img src="/favicon.svg" width="35" height="33" alt=""><span>PriceWitness</span></a>
+  <a class="back-link" href="/">Back to prices</a>
+</div></header>
+<main class="methods owner"><h1>Owner tools</h1>
+<p class="lede">Remove a price, a comment or a whole item, or show again a comment hidden by reports. Removals can't be undone here.</p>
+<p id="owner-status" role="status">Loading…</p>
+<div id="owner-lists" hidden>
+  <label class="field">Find<input type="search" id="owner-find" placeholder="Store, item, name or words"></label>
+  <section><h2>Comments</h2><p class="muted">Hidden comments come first.</p><div id="owner-comments"></div></section>
+  <section><h2>Prices</h2><p class="muted">The 100 newest.</p><div id="owner-prices"></div></section>
+  <section><h2>Items</h2><p class="muted">The 100 newest. Removing an item removes every price and comment on it.</p><div id="owner-items"></div></section>
+</div></main>
+<footer class="wrap site-foot"><span>PriceWitness</span><div><a href="/">Explore prices</a><a href="https://github.com/ryan77718/pricewitness">Source code</a></div></footer>
+<script type="module" src="/owner.js"></script>
+</body>
+</html>

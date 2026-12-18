@@ -1,3 +1,5 @@
+// Connecting apps (their prices skip the daily limits) is off on the hosted site unless CONNECT_APPS is "yes"; on locally.
+export const appsAllowed = env => env.CONNECT_APPS ? env.CONNECT_APPS === "yes" : !env.ASSETS;
 async function hashText(value) {
   const hash = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));
   return Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -125,6 +127,7 @@ async function feedApi(request,env,path) {
     const db=env.DB, method=request.method;
     if (!["GET","POST"].includes(method)) throw new InputError("Method unavailable.",405);
     if (path==="/api/price-events") {
+      if (!appsAllowed(env)) throw new InputError("Connected apps are turned off for now.", 403);
       const bearer=/^Bearer (pv_[a-f0-9]{64})$/.exec(request.headers.get("Authorization")||"");
       const feed=bearer && await db.prepare("SELECT * FROM price_feeds WHERE token_hash=?").bind(await hashText(bearer[1])).first();
       if (!feed) throw new InputError("Connection code is invalid or disconnected.",401);
@@ -145,13 +148,15 @@ async function feedApi(request,env,path) {
     const data=await feedBody(request);
     const held=await personCheck(request,env,owner);if(held)return held;
     if(data.action==="disconnect") {
-      await db.prepare("UPDATE price_feeds SET token_hash=NULL WHERE id=? AND owner=?").bind(identifier(data.id),owner).run();
+      // A disconnected app forgets its store, item and ZIP codes. The row itself stays (it holds the date, for the first-week rule).
+      await db.prepare("UPDATE price_feeds SET token_hash=NULL, spec='{}', context='' WHERE id=? AND owner=?").bind(identifier(data.id),owner).run();
       return json({});
     }
     // A one-tap report from the price check may leave the conditions blank.
     const spec=validateSpec(data.spec), context=field(data.context,180,"account and offer conditions",true);
     if(data.action==="publish") return json(await recordLocalPrice(db,owner,spec,context,data));
     if(data.action!=="connect") throw new InputError("Unknown action.");
+    if(!appsAllowed(env)) throw new InputError("Connected apps are turned off for now.", 403);
     const campaign=testCode(data.campaign);
     if(campaign===null) throw new InputError("Use 2 to 40 letters, numbers or dashes for the price check code.");
     const id=crypto.randomUUID(),token="pv_"+Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,"0")).join("");

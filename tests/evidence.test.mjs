@@ -114,7 +114,7 @@ test("price check codes keep organized tests apart and report how close together
   const second = await call("/api/price-events", {token:b.token, body:{eventId:"e2", cents:2750, observedAt:new Date(now - 5 * 60000).toISOString()}});
   assert.equal(first.thread, second.thread);
   const local = (await item(first.thread, "a")).item;
-  assert.equal(local.campaign, "clt-rides-1"); assert.equal(local.evidence.spreadMinutes, 35);
+  assert.equal(local.campaign, "clt-rides-1"); assert.equal(local.evidence.spreadMinutes, undefined);
   const tiers = Object.fromEntries(local.quotes.map(q => [q.cents, q.tier]));
   assert.deepEqual(tiers, {2400:2, 2750:0});
   assert.equal(local.evidence.notices.checked, 1); assert.equal(local.evidence.notices.none, 1);

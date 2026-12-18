@@ -74,10 +74,61 @@ async function personCheck(siteKey, code) {
   }
 }
 
+// The first time this browser adds something public (a price or a comment), it shows a short note first.
+const ACK = "pricewitness-ack", ACK_VERSION = "2026-12-18";
+const publicAdds = new Set(["quote", "comment", "publish"]);
+export function needsNote(body, saved) {
+  let action = ""; try {action = JSON.parse(body).action;} catch {}
+  return publicAdds.has(action) && saved !== ACK_VERSION;
+}
+// If the browser won't let the site save anything, the note shows once until the page is closed.
+let memoryNote = "";
+function savedNote() {
+  try {return localStorage.getItem(ACK) || memoryNote;} catch {return memoryNote;}
+}
+function saveNote() {
+  memoryNote = ACK_VERSION;
+  try {localStorage.setItem(ACK, ACK_VERSION);} catch {}
+}
+// Shown in the open dialog like the person check, so it sits right where the person pressed. "Cancel" adds nothing.
+async function acknowledge() {
+  const box = document.createElement("div");
+  box.className = "person-check ack-note";
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-labelledby", "ack-title");
+  box.innerHTML = '<h3 id="ack-title">Before you add anything</h3><ul>' +
+    '<li>Prices, comments and the name you type are public: everyone who can open PriceWitness can see them.</li>' +
+    '<li>Don’t post personal details, yours or anyone else’s: no full names, addresses, phone numbers, or order or account numbers.</li>' +
+    '<li>The name to show is free text. Anyone can type any name, so a name doesn’t prove who added something.</li>' +
+    '<li>Add only prices you really saw.</li></ul>' +
+    '<p>You can remove your own prices and comments from this device at any time. <a href="/rules" target="_blank" rel="noopener">House rules</a></p>' +
+    '<div class="form-actions"><button type="button" class="small-btn" data-ack="no">Cancel</button><button type="button" class="primary" data-ack="yes">I understand</button></div>';
+  (document.querySelector("dialog[open]") || document.body).append(box);
+  box.scrollIntoView({block: "nearest"});
+  const yes = box.querySelector('[data-ack="yes"]'), dialog = document.querySelector("dialog[open]");
+  yes.focus();
+  let watch;
+  try {
+    await new Promise((resolve, reject) => {
+      yes.onclick = resolve;
+      box.querySelector('[data-ack="no"]').onclick = () => reject(Error("Nothing was added."));
+      // Never leaves a button waiting forever if the dialog the note sits in is closed.
+      watch = setInterval(() => {
+        if (!box.isConnected || (dialog && !dialog.open)) reject(Error("Nothing was added."));
+      }, 500);
+    });
+    saveNote();
+  } finally {
+    clearInterval(watch);
+    box.remove();
+  }
+}
+
 // For anything that adds or changes something. Makes the private code if this browser has none yet,
 // and runs the person check once if the server asks for it. With {check:false}, a request the server holds
 // for the check comes back as it is, without showing the check (for small extras like "I shared it").
 export async function send(url, {check = true, ...options} = {}) {
+  if (needsNote(options.body, savedNote())) await acknowledge();
   const headers = codeHeaders(true);
   const go = extra => fetch(url, {...options, headers: {...options.headers, ...headers, ...extra}});
   const response = await go({});

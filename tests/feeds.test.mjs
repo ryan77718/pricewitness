@@ -218,3 +218,39 @@ test("a store name sent as a list is refused, and no connection is stored",async
   }
   assert.equal((await DB.prepare("SELECT COUNT(*) AS n FROM price_feeds").first()).n,0);
 });
+test("connecting apps is off on the hosted site unless CONNECT_APPS is yes; one price from the list still works",async t=>{
+  const DB=localDatabase(":memory:");t.after(()=>DB.close());
+  const hosted={ASSETS:{fetch(){}},REQUIRE_BOT_CHECK:"no"};
+  const post=async(path,body,env,headers={})=>{
+    const response=await worker.fetch(new Request(origin+path,{method:"POST",
+      headers:{"Content-Type":"application/json","x-pw-device":deviceKey("hosted-shopper"),...headers},body:JSON.stringify(body)}),{DB,...env});
+    return {status:response.status,...await response.json()};
+  };
+  const count=async()=>(await DB.prepare("SELECT COUNT(*) AS n FROM price_feeds").first()).n;
+  const connectBody={action:"connect",spec:ride,context:"No promotion"};
+  const off=await post("/api/feeds",connectBody,hosted);
+  assert.deepEqual([off.status,off.error],[403,"Connected apps are turned off for now."]);
+  assert.equal(await count(),0);
+  const upload=await post("/api/price-events",{eventId:"hosted-1",cents:1750,observedAt:new Date(Date.now()-60000).toISOString()},hosted,{Authorization:"Bearer pv_"+"a".repeat(64)});
+  assert.equal(upload.status,403);
+  const one=await post("/api/feeds",{action:"publish",spec:ride,context:"",eventId:"one-price",cents:1750,observedAt:new Date(Date.now()-60000).toISOString()},hosted);
+  assert.equal(one.status,200);
+  assert.equal(await count(),0);
+  assert.equal((await post("/api/feeds",connectBody,{...hosted,CONNECT_APPS:"yes"})).status,201);
+  assert.equal((await post("/api/feeds",connectBody,{...hosted,CONNECT_APPS:"no"})).status,403);
+  // With no hosting binding at all, as in every other test and the local preview, connecting works (another shopper, so the first-week count is not in the way).
+  assert.equal((await post("/api/feeds",connectBody,{},{"x-pw-device":deviceKey("local-shopper")})).status,201);
+});
+test("disconnecting an app deletes its saved store, item and ZIP codes",async t=>{
+  const {DB,call,connect,send,event}=setup(t);
+  const {id,token}=await connect("a");
+  assert.equal((await send(token,event("keep-1",1750))).status,200);
+  const before=(await DB.prepare("SELECT COUNT(*) AS n FROM observations").first()).n;
+  assert.equal(before,1);
+  assert.equal((await call("/api/feeds",{owner:"a",body:{action:"disconnect",id}})).status,200);
+  const row=await DB.prepare("SELECT spec,context,token_hash FROM price_feeds WHERE id=?").bind(id).first();
+  assert.deepEqual({...row},{spec:"{}",context:"",token_hash:null});
+  // The prices it already added stay, and the row itself stays for the first-week rule.
+  assert.equal((await DB.prepare("SELECT COUNT(*) AS n FROM observations").first()).n,before);
+  assert.equal((await DB.prepare("SELECT COUNT(*) AS n FROM price_feeds WHERE id=?").bind(id).first()).n,1);
+});

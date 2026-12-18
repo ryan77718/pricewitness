@@ -133,7 +133,9 @@ async function evidenceSummary(db, t) {
   const summary = {notices, setups: null, setupsHidden: false, minShoppers: MIN_SETUP_SHOPPERS};
   if (reported && t.shoppers >= MIN_SETUP_SHOPPERS) summary.setups = setups;
   else if (reported) summary.setupsHidden = true;
-  if (t.campaign && times.length > 1) summary.spreadMinutes = Math.round((Math.max(...times) - Math.min(...times)) / 60000);
+  // The minutes between a price check's first and last price show only once 3 different shoppers have added prices:
+  // with 2, one shopper could read the other's exact minute from it.
+  if (t.campaign && times.length > 1 && t.shoppers >= MIN_SETUP_SHOPPERS) summary.spreadMinutes = Math.round((Math.max(...times) - Math.min(...times)) / 60000);
   return summary;
 }
 

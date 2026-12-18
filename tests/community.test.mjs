@@ -149,3 +149,18 @@ test("offer search matches separated words across the same live or example offer
   assert.deepEqual((await board("seller matching")).threads.map(t=>t.id),[thread]);
   assert.equal((await board("headphones nonexistent")).total,0);
 });
+
+test("the home headline needs prices from 2 different shoppers", async t => {
+  const call = fixture(t);
+  const featured = async () => (await call("viewer", null, origin, {mode:"featured"})).item;
+  assert.ok((await featured()).examples);
+  // One shopper's two prices are not enough.
+  const first = await call("one", {...input, quotes:[quote, {...quote, cents:9000}]});
+  assert.equal(first.status, 200);
+  assert.ok((await featured()).examples);
+  // A second shopper's price makes the item the featured one.
+  assert.equal((await call("two", {...input, key:"post-two", quotes:[{...quote, cents:10000}]})).status, 200);
+  const shown = await featured();
+  assert.equal(shown.id, first.thread);
+  assert.ok(!shown.examples);
+});

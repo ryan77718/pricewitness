@@ -40,6 +40,10 @@ function asSummary(row) {
   const percent = gapLow > 0 ? Math.round((gapHigh-gapLow)/gapLow*100) : null;
   return {...row, gapLow, gapHigh, farOff:row.farOff||0, percent, saved:!!row.saved, liked:!!row.liked};
 }
+// Other people see when an item was started only to the hour, and a price check's start (its first price's minute) too.
+// A clock window's start stays: it names the window every price in the item belongs to (methods page, Privacy).
+const publicThread = t => ({...t, created: t.created ? hourStart(t.created) : t.created,
+  period_start: t.period_start && t.period_minutes === 0 ? hourStart(t.period_start) : t.period_start});
 async function sampleSummaries(db, owner) {
   const ids = examples.map(e=>e.id);
   const slots = ids.map(()=>"?").join(",");
@@ -100,7 +104,8 @@ async function readBoard(db,owner,params) {
   const threads=[...real.map(asSummary),...matching].sort(rank).slice(pageStart,pageStart+BOARD_SIZE);
   const total=liveCount.n+matching.length;
   // signedIn is always true: anyone can add a price, with no account (see shopperId in api.js).
-  return {threads,total,exampleCount:matching.length,next:offset+threads.length<total?offset+threads.length:null,signedIn:true};
+  // Times are rounded after sorting and slicing, so paging doesn't move.
+  return {threads:threads.map(publicThread),total,exampleCount:matching.length,next:offset+threads.length<total?offset+threads.length:null,signedIn:true};
 }
 function sampleDistribution(t) {
   const values=t.quotes.map(q=>q.cents).sort((a,b)=>a-b);
@@ -158,7 +163,8 @@ async function getRecordPage(db, owner, id, kind, offset, sample, band=null) {
       [owner,id,...(band||[])]];
   const rows=await allRows(db.prepare(query).bind(...args,RECORDS_PER_PAGE+1,offset));
   const page=rows.slice(0,RECORDS_PER_PAGE);
-  return {rows:kind==="comments"?page:page.map(publicSighting),more:rows.length>RECORDS_PER_PAGE};
+  // Other people see a comment's time only to the hour; its author sees the exact time.
+  return {rows:kind==="comments"?page.map(r=>r.own?r:{...r,created:hourStart(r.created)}):page.map(publicSighting),more:rows.length>RECORDS_PER_PAGE};
 }
 // The lowest and highest prices in the gap, so the price tags match the "$X apart" headline.
 async function endpointReports(db,owner,t,sample) {
@@ -197,10 +203,11 @@ async function readItem(db,owner,id,includeRecords=true) {
     sample?null:evidenceSummary(db,t),
     sample?null:speakUpSummary(db,t.id,t.shoppers)
   ]);
-  const summary={...asSummary(t),plot:{...plot,edges,farOff:t.farOff||0},evidence,speakup};
+  const summary={...publicThread(asSummary(t)),plot:{...plot,edges,farOff:t.farOff||0},evidence,speakup};
   return includeRecords ? {...summary,quotes:quotes.rows,comments:replies.rows,moreQuotes:quotes.more,moreComments:replies.more} : summary;
 }
-// The private price check ("Was I charged fairly?"). This read returns only what other people saw.
+// The private price check ("Was I charged fairly?"). This read returns only what other people saw, and how many of the
+// prices in it are the viewer's own (`mine`), never their amounts.
 // The shopper's own price never reaches the server: their device compares it (public/answer.js).
 // public/methods.html#answer describes these rules in plain words.
 const ANSWER_ROWS = 5000;
@@ -224,7 +231,7 @@ function answerStats(t, all, scope) {
   const rows = everyone.filter(r=>!farFromMiddle(r.cents, middle, everyone.length));
   const cents = rows.map(r=>r.cents).sort((a,b)=>a-b), n = cents.length, people = n, farOff = everyone.length - n;
   const stats = {id:t.id, title:t.title, merchant:t.merchant, category:t.category, variant:t.variant, currency:t.currency,
-    market:t.market||"", period_start:t.period_start||null, period_minutes:t.period_minutes||null, campaign:t.campaign||"",
+    market:t.market||"", period_start:t.period_start ? (t.period_minutes === 0 ? hourStart(t.period_start) : t.period_start) : null, period_minutes:t.period_minutes||null, campaign:t.campaign||"",
     offer_spec:t.offer_spec||null, examples:!!t.examples, scope, n, people, farOff, proof:rows.filter(r=>r.tier>0).length,
     timed:n>0 && rows.every(r=>r.observed_at)};
   if (!n) return stats;
@@ -261,7 +268,7 @@ async function readAnswer(db, owner, id) {
       AND period_start>=? AND period_start<=? ORDER BY period_start DESC LIMIT 500`).bind(t.merchant, from, new Date(now).toISOString()));
     const ids = nearby.filter(row=>JSON.stringify(offerKey(JSON.parse(row.offer_spec)))===key).map(row=>row.id).slice(0,40);
     scope = {kind:"window", minutes:lookback};
-    if (!ids.length) return answerStats(t, [], scope);
+    if (!ids.length) return {...answerStats(t, [], scope), mine:0};
     where = "thread IN ("+ids.map(()=>"?").join(",")+")"; args = ids;
   } else {
     const from = new Date(Date.now()-ANSWER_RECENT_DAYS*86400000).toISOString().slice(0,10);
@@ -273,7 +280,8 @@ async function readAnswer(db, owner, id) {
   const rows = await allRows(db.prepare("SELECT cents,owner AS who,tier,seen,observed_at,rowid AS seq FROM observations WHERE "+where+" AND owner<>?"+independent+" ORDER BY coalesce(observed_at,seen) DESC,rowid DESC LIMIT ?")
     .bind(...args, owner, ANSWER_ROWS));
   const people = (await db.prepare("SELECT COUNT(DISTINCT owner) AS n FROM observations WHERE thread=?"+independent).bind(t.id).first()).n;
-  return {...answerStats(t, rows, scope), speakup:await speakUpSummary(db, t.id, people)};
+  const mine = owner ? (await db.prepare("SELECT COUNT(*) AS n FROM observations WHERE "+where+" AND owner=?").bind(...args, owner).first()).n : 0;
+  return {...answerStats(t, rows, scope), mine, speakup:await speakUpSummary(db, t.id, people)};
 }
 // The private You page (words and markup in public/you.js). It is worked out from the shopper's own prices each
 // time it is asked for: nothing is stored, and the answer holds no price, no date, no count of prices and no shopper id.
@@ -339,8 +347,10 @@ async function communityRead(db,owner,url) {
   if(mode==="you") return {you:await readYou(db,owner)};
   if(mode==="answer") return {answer:await readAnswer(db,owner,identifier(p.get("id"))),signedIn:true};
   if(mode==="featured") {
-    const live = await allRows(db.prepare(`SELECT t.id,t.title FROM threads t WHERE EXISTS
-      (SELECT 1 FROM observations o WHERE o.thread=t.id LIMIT 1 OFFSET 1)
+    // The home headline needs prices from two different shoppers (copies of another shopper's proof don't count),
+    // so one shopper's two prices never make it.
+    const live = await allRows(db.prepare(`SELECT t.id,t.title FROM threads t WHERE
+      (SELECT COUNT(DISTINCT o.owner) FROM observations o WHERE o.thread=t.id AND NOT ${copiedSQL("o")})>=2
       ORDER BY t.created DESC,t.id DESC LIMIT 4`));
     const choices = [...live];
     for (const sample of examples) {

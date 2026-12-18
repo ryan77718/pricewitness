@@ -59,15 +59,18 @@ export function answerWords(stats, cents, format, now = Date.now()) {
   const farOff = stats.farOff || 0;
   if (answer.color === "gray") {
     const others = stats.people, saw = (stats.low === stats.high ? format(stats.low) : format(stats.low) + " to " + format(stats.high));
-    // With prices left out, everyone who checked is still counted, and the answer says how many prices are close together.
-    const seen = !others ? "No one else has checked this " + (when || "yet") + "." :
-      farOff ? who(others + farOff) + " checked this" + (when ? " " + when : "") + ". " + (others === 1 ? "1 of them" : others + " of them") +
+    // With prices left out, everyone who added a price is still counted, and the answer says how many prices are close together.
+    const seen = !others ? "No one else has added a price for this " + (when || "yet") + "." :
+      farOff ? who(others + farOff) + " added prices" + (when ? " " + when : "") + ". " + (others === 1 ? "1 of them" : others + " of them") +
         " saw " + saw + "; " + (farOff === 1 ? "the other saw a price" : "the other " + farOff + " saw prices") + " far from that, left out." :
-      "Only " + (others === 1 ? "1 other person" : others + " other people") + " checked this" + (when ? " " + when : "") + ". " +
+      "Only " + (others === 1 ? "1 other person added a price" : others + " other people added prices") + (when ? " " + when : "") + ". " +
       "They saw " + saw + ".";
+    // The shopper's own prices on the page never count toward the answer (the read leaves them out); it says how many there are.
+    const own = stats.mine >= 1 ? (stats.mine === 1 ? " Your price isn't counted: the check compares yours with other people's." :
+      " Your " + stats.mine + " prices aren't counted: the check compares yours with other people's.") : "";
     return {...answer, label: "Not enough yet", headline: "Not enough prices yet to compare.",
-      detail: seen + " An answer needs at least " + MIN_PEOPLE + " other people" + (farOff ? " with prices close to each other" : "") +
-        ". Ask a friend to check the same " + thing + " now. It takes about 10 seconds."};
+      detail: seen + own + " An answer needs prices from at least " + MIN_PEOPLE + " other people" + (farOff ? ", close to each other" : "") +
+        ". Ask a friend to check the same " + thing + " and add their price."};
   }
   const {range} = answer;
   const count = stats.scope?.kind === "example" ? stats.n + " example prices" : who(stats.people);
@@ -216,7 +219,10 @@ export function readWhat(text, {shared = false} = {}) {
   return {provider, site: link?.site || provider, code: link?.code || "", name: link?.name || "", cents, words, link: !!url};
 }
 
-// Searches to try, most exact first. The first one that finds something wins.
+// Sizes and counts ("64", "oz", "12-pack") narrow a search but say nothing alone, so they are never searched on their own.
+const sizeWords = new Set("oz fl lb lbs pound pounds ct count pk pack ml liter liters litre gram grams kg gal gallon gallons qt quart pint inch inches each".split(" "));
+const sizeWord = word => /^\d/.test(word) || sizeWords.has(word);
+// Searches to try, most exact first. The first one that finds something wins. At most 8.
 export function searchPlan(what) {
   const plan = [];
   const add = q => {
@@ -226,13 +232,28 @@ export function searchPlan(what) {
   if (what.code) add(what.code);
   if (what.name) add(what.name.split(" ").slice(0, 4).join(" "));
   const kept = (what.words || "").toLowerCase().split(/[\s,.;:!?]+/).filter(word => word.length > 1 && !stopWords.has(word));
+  const core = kept.filter(word => !sizeWord(word));
   if (what.words) {
     add(what.words);
     add(kept.join(" "));
+    add(core.join(" "));
+    // The store usually comes first ("Example Grocer oat milk"). When it isn't a store the site knows, also try
+    // without the first one or two words, so the item is found even when the store was typed another way.
+    if (!what.provider) for (const skip of [1, 2]) if (core.length - skip >= 1 && kept.length - skip >= 2) {
+      add(kept.slice(skip).join(" "));
+      add(core.slice(skip).join(" "));
+    }
   }
   // Then the store on its own, then single item words (longest first) that aren't part of the store name.
   if (what.provider) add(what.provider);
   const storeWords = new Set((what.provider || "").toLowerCase().split(/\s+/));
-  for (const word of kept.filter(word => !storeWords.has(word)).sort((a, b) => b.length - a.length).slice(0, 3)) add(word);
-  return plan;
+  for (const word of core.filter(word => !storeWords.has(word)).sort((a, b) => b.length - a.length).slice(0, 3)) add(word);
+  return plan.slice(0, 8);
+}
+// Items holding more of the shopper's words come first; ties keep the server's order (newest first).
+export function rankMatches(threads, what) {
+  const words = [...new Set((what.words || "").toLowerCase().split(/[\s,.;:!?]+/).filter(w => w.length > 1 && !stopWords.has(w)))];
+  if (!words.length) return threads;
+  const score = t => {const text = [t.title, t.merchant, t.variant, t.market].join(" ").toLowerCase(); return words.filter(w => text.includes(w)).length;};
+  return threads.map((t, i) => [t, score(t), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(([t]) => t);
 }
