@@ -168,3 +168,66 @@ test("who is adding is read in one place: the device's private code, kept only a
   // The old hosting header is ignored, so no one can claim to be someone else by sending it.
   assert.equal(await shopperId(request({"oai-authenticated-user-id":"shopper-1"})), "");
 });
+
+// A price or comment removed within a day still counts toward its sender's daily limit (removalNotes in worker/api.js).
+test("removing and re-adding doesn't reset the daily price limit", async t => {
+  const {DB, community, add, count} = setup(t);
+  const NEW_PRICE_TEXT = "You've added 20 prices in the last 24 hours, the most allowed in your first week. Please try again tomorrow.";
+  const removeNewest = async () => {
+    const row = DB.prepare("SELECT id FROM observations WHERE owner='"+ownerOf("new")+"'").first();
+    assert.equal((await community("new", {action:"remove-quote", id:row.id})).status, 200);
+  };
+  for (let i=0; i<20; i++) {
+    assert.equal((await add("new", "k-"+i)).status, 200, "add "+i);
+    await removeNewest();
+  }
+  assert.equal(count("SELECT COUNT(*) AS n FROM observations WHERE owner='"+ownerOf("new")+"'"), 0);
+  assert.equal(count("SELECT COUNT(*) AS n FROM removed_recently WHERE kind='price'"), 20);
+  const refused = await add("new", "k-20");
+  assert.deepEqual([refused.status, refused.error], [429, NEW_PRICE_TEXT]);
+  // A retry of the 20th add (same key, same price) is not refused, and is not counted twice once it is back.
+  assert.equal((await add("new", "k-19")).status, 200);
+  assert.equal((await add("new", "k-19")).status, 200);
+  assert.equal((await add("new", "k-20")).status, 429);
+  // Someone who removes nothing is not affected.
+  assert.equal((await add("other", "o-1")).status, 200);
+});
+
+test("removing and re-adding doesn't reset the daily comment limit", async t => {
+  const {DB, community, add} = setup(t);
+  const first = await add("host", "h-1");
+  const say = key => community("new", {action:"comment", thread:first.thread, key, body:"Same size here."});
+  for (let i=0; i<5; i++) {
+    assert.equal((await say("c-"+i)).status, 200, "comment "+i);
+    const row = DB.prepare("SELECT id FROM comments WHERE owner='"+ownerOf("new")+"'").first();
+    assert.equal((await community("new", {action:"remove-comment", id:row.id})).status, 200);
+  }
+  const refused = await say("c-5");
+  assert.deepEqual([refused.status, refused.error],
+    [429, "You've posted 5 comments in the last 24 hours, the most allowed in your first week. Please try again tomorrow."]);
+  // A retry of the 5th comment's key is not refused.
+  assert.equal((await say("c-4")).status, 200);
+});
+
+test("removal notes: none for prices over a day old or from a connected app, and old notes are cleared", async t => {
+  const {DB, call, community, add, connect, count, observedAt} = setup(t);
+  const notes = () => count("SELECT COUNT(*) AS n FROM removed_recently");
+  // A price added more than a day ago leaves no note when it is removed.
+  await add("ann", "a-old");
+  DB.prepare("UPDATE observations SET received_at=? WHERE owner='"+ownerOf("ann")+"'").bind(daysAgo(2)).run();
+  const old = DB.prepare("SELECT id FROM observations WHERE owner='"+ownerOf("ann")+"'").first();
+  assert.equal((await community("ann", {action:"remove-quote", id:old.id})).status, 200);
+  assert.equal(notes(), 0);
+  // A connected app's price is not limited, so removing it leaves no note either.
+  const app = await connect("bea", "Example cat food");
+  assert.equal(app.status, 201);
+  assert.equal((await call("/api/price-events", {token:app.token, body:{eventId:"e1", cents:1299, observedAt}})).status, 200);
+  const fromApp = DB.prepare("SELECT id FROM observations WHERE owner='"+ownerOf("bea")+"' AND channel='Connected app'").first();
+  assert.equal((await community("bea", {action:"remove-quote", id:fromApp.id})).status, 200);
+  assert.equal(notes(), 0);
+  // A note a day and more old is cleared by the next add.
+  DB.prepare("INSERT INTO removed_recently(owner,kind,ref,at) VALUES(?,?,?,?)").bind(ownerOf("cal"), "price", "stale", daysAgo(2)).run();
+  assert.equal(notes(), 1);
+  assert.equal((await add("cal", "c-1")).status, 200);
+  assert.equal(notes(), 0);
+});

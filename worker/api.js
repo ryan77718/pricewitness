@@ -60,6 +60,7 @@ export async function personCheck(request,env,owner){
 }
 // Daily limits per shopper (one device code), over the last 24 hours. public/methods.html quotes these numbers.
 // Prices from a connected app (posted with its connection code) are not limited and do not count.
+// A price or comment removed within the day still counts until that day is over (removalNotes below).
 export const PRICE_LIMIT_PER_DAY=100, COMMENT_LIMIT_PER_DAY=20, FEED_LIMIT=30;
 // Lower limits in a shopper's first week, so a batch of brand-new devices can't flood the site.
 // Their prices still show right away; only how much they can add is smaller. They also count toward every
@@ -69,6 +70,14 @@ export const PRICE_LIMIT_PER_DAY=100, COMMENT_LIMIT_PER_DAY=20, FEED_LIMIT=30;
 // is what stands between one person and many codes.
 export const NEW_SHOPPER_DAYS=7, NEW_PRICE_LIMIT_PER_DAY=20, NEW_COMMENT_LIMIT_PER_DAY=5, NEW_FEED_LIMIT=3;
 const dayAgo=()=>new Date(Date.now()-86400000).toISOString();
+// A price or comment removed within a day of being added keeps counting toward its sender's daily limit until that
+// day is over: a note of who added it and when (removed_recently), deleted once it is a day old.
+function removalNotes(db,kind,where,args){
+  return kind==="price"
+    ? db.prepare(`INSERT OR IGNORE INTO removed_recently(owner,kind,ref,at) SELECT owner,'price',id,received_at FROM observations WHERE ${where} AND received_at>=? AND channel IS NOT 'Connected app'`).bind(...args,dayAgo())
+    : db.prepare(`INSERT OR IGNORE INTO removed_recently(owner,kind,ref,at) SELECT owner,'comment',id,created FROM comments WHERE ${where} AND created>=?`).bind(...args,dayAgo());
+}
+const clearOldNotes=db=>db.prepare("DELETE FROM removed_recently WHERE at<?").bind(dayAgo());
 // A shopper is new until they have a price, comment or connected app on the site from before their first week.
 // It is worked out each time from their own records, so nothing new is stored about anyone.
 async function isNewShopper(db,owner){
@@ -81,14 +90,23 @@ async function isNewShopper(db,owner){
 const limitText=(verb,limit,what,newcomer)=>"You've "+verb+" "+limit+" "+what+" in the last 24 hours, the most allowed"+(newcomer?" in your first week":"")+". Please try again tomorrow.";
 // `skip` holds the rows this request would only repeat or replace, so a retry is never refused.
 async function checkPriceLimit(db,owner,adding,skip){
-  const {n}=await db.prepare("SELECT COUNT(*) AS n FROM observations WHERE owner=? AND received_at>=? AND channel IS NOT 'Connected app' AND id NOT IN ("+skip.map(()=>"?").join()+")")
-    .bind(owner,dayAgo(),...skip).first();
+  await clearOldNotes(db).run();
+  // Prices removed within the day still count. A price removed and then added again with the same key (or the same
+  // store-list window) is back in observations, so its note is not counted a second time.
+  const since=dayAgo(), marks=skip.map(()=>"?").join();
+  const {n}=await db.prepare(`SELECT (SELECT COUNT(*) FROM observations WHERE owner=? AND received_at>=? AND channel IS NOT 'Connected app' AND id NOT IN (${marks}))
+    + (SELECT COUNT(*) FROM removed_recently r WHERE r.owner=? AND r.kind='price' AND r.at>=? AND r.ref NOT IN (${marks}) AND NOT EXISTS(SELECT 1 FROM observations o WHERE o.id=r.ref)) AS n`)
+    .bind(owner,since,...skip,owner,since,...skip).first();
   if(n+adding<=NEW_PRICE_LIMIT_PER_DAY)return;
   const newcomer=await isNewShopper(db,owner), limit=newcomer?NEW_PRICE_LIMIT_PER_DAY:PRICE_LIMIT_PER_DAY;
   if(n+adding>limit)throw new InputError(limitText("added",limit,"prices",newcomer),429);
 }
 async function checkCommentLimit(db,owner,id){
-  const {n}=await db.prepare("SELECT COUNT(*) AS n FROM comments WHERE owner=? AND created>=? AND id<>?").bind(owner,dayAgo(),id).first();
+  await clearOldNotes(db).run();
+  const since=dayAgo();
+  const {n}=await db.prepare(`SELECT (SELECT COUNT(*) FROM comments WHERE owner=? AND created>=? AND id<>?)
+    + (SELECT COUNT(*) FROM removed_recently r WHERE r.owner=? AND r.kind='comment' AND r.at>=? AND r.ref<>? AND NOT EXISTS(SELECT 1 FROM comments c WHERE c.id=r.ref)) AS n`)
+    .bind(owner,since,id,owner,since,id).first();
   if(n<NEW_COMMENT_LIMIT_PER_DAY)return;
   const newcomer=await isNewShopper(db,owner), limit=newcomer?NEW_COMMENT_LIMIT_PER_DAY:COMMENT_LIMIT_PER_DAY;
   if(n>=limit)throw new InputError(limitText("posted",limit,"comments",newcomer),429);
@@ -96,12 +114,15 @@ async function checkCommentLimit(db,owner,id){
 async function write(db,owner,b){
   const op=b.action;
   if(op==="remove-quote"){
-    await db.prepare("DELETE FROM observations WHERE id=? AND owner=?").bind(identifier(b.id),owner).run();return {};
+    const id=identifier(b.id);
+    await db.batch([clearOldNotes(db),removalNotes(db,"price","id=? AND owner=?",[id,owner]),
+      db.prepare("DELETE FROM observations WHERE id=? AND owner=?").bind(id,owner)]);return {};
   }
   if(op==="remove-comment"){
     // Reports go with the comment, and only when its author removes it.
     const id=identifier(b.id);
-    await db.batch([db.prepare("DELETE FROM comment_reports WHERE comment=? AND EXISTS(SELECT 1 FROM comments WHERE id=? AND owner=?)").bind(id,id,owner),
+    await db.batch([clearOldNotes(db),removalNotes(db,"comment","id=? AND owner=?",[id,owner]),
+      db.prepare("DELETE FROM comment_reports WHERE comment=? AND EXISTS(SELECT 1 FROM comments WHERE id=? AND owner=?)").bind(id,id,owner),
       db.prepare("DELETE FROM comments WHERE id=? AND owner=?").bind(id,owner)]);
     return {};
   }
