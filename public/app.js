@@ -1,6 +1,6 @@
 import {categories,currencies,price,dayLabel,farFromMiddle} from "./data.js";
 import {catIcon,hydrateIcons,icon} from "./icons.js";
-import {createFeedPanel} from "./feed-panel.js";
+import {createFeedPanel,APPS_SHOWN} from "./feed-panel.js";
 import {markets,windowLabel} from "./markets.js";
 import {mountPricePlot} from "./price-plot.js";
 import {evidenceFields,readEvidence,evidenceBadges,evidenceSummary} from "./evidence-form.js";
@@ -311,7 +311,7 @@ function renderDetail(t,section) {
   const test=t.campaign&&!t.period_start?`<div class="market-facts"><strong>Price check ${h(t.campaign)}</strong><span>Prices from one organized test, kept apart from everyday prices.</span></div>`:"";
   show(t.title,`<div class="detail-meta"><span class="pill">${h(t.category)}</span> · ${h(t.merchant)} · ${h(t.currency)}${shoppers} ${sample}</div><p>${h(t.variant)}</p>${localDetails(t)}${test}${evidenceSummary(t.evidence)}${speakUpLine(t.speakup)?'<p class="note-box">'+h(speakUpLine(t.speakup))+'</p>':""}
     <div class="detail-plot" id="detail-plot"></div>
-    <div class="detail-tools">${button("check-item",icon("check",14)+"Check my price","primary",attr(t.id))}${t.examples?"":button("add-quote",icon("plus",14)+"Add a price","small-btn",attr(t.id))}${t.offer_spec?button("connect-offer","Connect an app","small-btn",attr(t.id)):""}${mark(t,true)}${button("like",icon("thumb",14)+"Helpful"+(t.votes?" "+t.votes:""),"small-btn",attr(t.id)+' aria-pressed="'+!!t.liked+'"')}${button("copy-link",icon("link",14)+"Copy link","small-btn",attr(t.id))}</div>
+    <div class="detail-tools">${button("check-item",icon("check",14)+"Check my price","primary",attr(t.id))}${t.examples?"":button("add-quote",icon("plus",14)+"Add a price","small-btn",attr(t.id))}${APPS_SHOWN&&t.offer_spec?button("connect-offer","Connect an app","small-btn",attr(t.id)):""}${mark(t,true)}${button("like",icon("thumb",14)+"Helpful"+(t.votes?" "+t.votes:""),"small-btn",attr(t.id)+' aria-pressed="'+!!t.liked+'"')}${button("copy-link",icon("link",14)+"Copy link","small-btn",attr(t.id))}</div>
     <p class="note-box">${h(t.period_start?"Each person’s newest price in this "+(t.campaign?"price check":"time window")+" counts once. Check that the route or store, fees and account match before comparing.":note)}</p><div id="record-tabs" class="detail-tabs"></div><div id="records"></div>`,"detail");
   mountPricePlot($("#detail-plot"),t.plot,band=>openBand(t,band),cents=>check.answer(t.id,{cents}));
   history.replaceState(null,"",compareUrl(t.id));renderRecords();
@@ -339,7 +339,7 @@ async function moreRecords(b) {
 async function profile() {
   show("You",youBlock(youLoading())+'<h3>Your prices and saved items</h3><div class="detail-tools">'+button("mine","My prices","small-btn")+button("saved","Saved","small-btn")+'</div>'+
     '<h3>Your name on posts</h3><p>Pick the name shown next to your comments. Leave it blank to stay anonymous. Prices you add from a price check are always anonymous.</p><form id="profile-form">'+field("Name to show (saved on this device)","alias",{max:32,required:false,value:savedAlias(),placeholder:"Anonymous shopper"})+'<div class="form-actions"><button type="submit" class="primary">Save</button></div></form>'+
-    '<h3>For organizers and regular reporters</h3><p>Connect an app or the browser helper to add prices as you shop.</p><div class="detail-tools">'+button("feeds","Connect an app","small-btn")+'</div>',"you");
+    (APPS_SHOWN?'<h3>For organizers and regular reporters</h3><p>Connect an app or the browser helper to add prices as you shop.</p><div class="detail-tools">'+button("feeds","Connect an app","small-btn")+'</div>':""),"you");
   await fillYou();
 }
 // Reads the stickers and fills the "Your stickers" part, and nothing else in the dialog.
@@ -575,6 +575,8 @@ async function checkLocalUpdates() {
   finally{checkingFeed=false}
 }
 hydrateIcons();
+// "Connect an app" shows only while the panel allows it (APPS_SHOWN in feed-panel.js); the page's own button starts hidden.
+if(APPS_SHOWN)for(const el of document.querySelectorAll("[data-apps]"))el.hidden=false;
 renderShell();
 await Promise.all([refresh(),refreshFeature()]);
 const startUrl=new URL(location.href);

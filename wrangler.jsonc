@@ -16,6 +16,8 @@
     // unchecked) until TURNSTILE_SITE_KEY is filled in here and TURNSTILE_SECRET is saved as a secret.
     "REQUIRE_BOT_CHECK": "yes",
     "TURNSTILE_SITE_KEY": "",
+    // Connecting apps (their prices skip the daily limits) stays off unless this is "yes" (worker/feeds.js).
+    "CONNECT_APPS": "no",
     // Owner tools (README.md, "Owner tools"): the owner's sign-in email(s), comma-separated, the Cloudflare Access
     // team domain (….cloudflareaccess.com) and the Access application's audience tag. Left empty here: nobody is the owner.
     "OWNER_EMAILS": "",

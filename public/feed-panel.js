@@ -3,6 +3,9 @@ import {evidenceFields,readEvidence} from "./evidence-form.js";
 import {send,read} from "./device.js";
 import {addOutcome,addWords} from "./check.js";
 
+// The page shows no "Connect an app" button while this is false (the invite-only opening). Turning it on also needs CONNECT_APPS="yes" (worker/feeds.js).
+export const APPS_SHOWN = false;
+
 function currentTest(){try{return sessionStorage.getItem("pricewitness-test")||""}catch{return ""}}
 
 export function createFeedPanel({dialog,show,field,button,h,requireAccess,openResult}) {
@@ -126,7 +129,7 @@ ${h(JSON.stringify({eventId:"quote-001",observedAt:new Date().toISOString(),cent
     const sectorNames={Groceries:"Groceries & consumer staples",Tech:"Tech & electronics",Subscriptions:"Software & subscriptions",Flights:"Airlines",Retail:"General retail"};
     const sectorName=key=>sectorNames[key]||key;
     const selectedSector=provider?markets[provider].category:"Groceries";
-    show("Stores and apps",`<p class="side-sub">Pick the store or app where you saw the price. You can add one price, or connect an app to add prices as you shop.</p>
+    show("Stores and apps",`<p class="side-sub">Pick the store or app where you saw the price.${APPS_SHOWN?" You can add one price, or connect an app to add prices as you shop.":""}</p>
        <div class="form-row"><label class="field">Kind of store<select id="feed-sector"><option value="">All kinds</option>${sectors.map(key=>'<option value="'+h(key)+'" '+(key===selectedSector?"selected":"")+'>'+h(sectorName(key))+'</option>').join("")}</select></label>
        <label class="field">Find a store or app<input type="search" id="feed-search" placeholder="Search stores and apps"></label></div>
        <div class="provider-grid" id="directory-results"></div>
@@ -135,9 +138,9 @@ ${h(JSON.stringify({eventId:"quote-001",observedAt:new Date().toISOString(),cent
     function choose(name) {
       if(shared)return compose({provider:name,amount:shared.amount},"publish");
       dialog.querySelectorAll("[data-provider]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.provider===name)));
-      dialog.querySelector("#provider-choice").innerHTML=`<div class="note-box"><strong>${h(markets[name].basis)}</strong><p>Add the price you saw on ${h(markets[name].domain)}, or connect an app to add prices as you shop.</p>
-        <div class="detail-tools"><button class="primary" id="one-price">Add one price</button><button class="small-btn" id="new-connection">Connect an app</button></div></div>`;
-      dialog.querySelector("#new-connection").onclick=()=>compose({provider:name});
+      dialog.querySelector("#provider-choice").innerHTML=`<div class="note-box"><strong>${h(markets[name].basis)}</strong><p>Add the price you saw on ${h(markets[name].domain)}${APPS_SHOWN?", or connect an app to add prices as you shop":""}.</p>
+        <div class="detail-tools"><button class="primary" id="one-price">Add one price</button>${APPS_SHOWN?'<button class="small-btn" id="new-connection">Connect an app</button>':""}</div></div>`;
+      if(APPS_SHOWN)dialog.querySelector("#new-connection").onclick=()=>compose({provider:name});
       dialog.querySelector("#one-price").onclick=()=>compose({provider:name},"publish");
     }
     const sector=dialog.querySelector("#feed-sector"),search=dialog.querySelector("#feed-search"),grid=dialog.querySelector("#directory-results");
