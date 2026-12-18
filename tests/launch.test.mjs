@@ -59,3 +59,13 @@ test("the first public add asks for the note once; saves, likes and reports neve
   for (const action of ["save", "like", "report-comment", "speak", "connect", "disconnect"]) assert.equal(needsNote(body(action), ""), false, action);
   for (const odd of ["not json", "", undefined, "null", "5", "[]"]) assert.equal(needsNote(odd, ""), false, String(odd));
 });
+
+test("wrangler.jsonc keeps placeholders, turns on error notes without request details, and keeps apps off", () => {
+  // Every comment in the file is on its own line, so dropping those lines leaves plain JSON.
+  const text = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+  const config = JSON.parse(text.split(/\r?\n/).filter(line => !line.trim().startsWith("//")).join("\n"));
+  assert.deepEqual(config.observability, {enabled: true, logs: {invocation_logs: false}});
+  assert.equal(config.d1_databases[0].database_id, "REPLACE_WITH_DATABASE_ID");
+  for (const name of ["TURNSTILE_SITE_KEY", "OWNER_EMAILS", "ACCESS_TEAM", "ACCESS_AUD"]) assert.equal(config.vars[name], "", name);
+  assert.equal(config.vars.CONNECT_APPS, "no");
+});

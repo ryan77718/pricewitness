@@ -24,6 +24,9 @@
     "ACCESS_TEAM": "",
     "ACCESS_AUD": ""
   },
+  // Error notes kept by Cloudflare for 7 days (Workers Logs): only what the code logs, which is an error's name.
+  // Invocation logs are off, so no request details (internet addresses, device codes, sign-in emails) are kept.
+  "observability": {"enabled": true, "logs": {"invocation_logs": false}},
   "workers_dev": true,
   "preview_urls": false
 }

@@ -19,7 +19,8 @@ export default {
     const headers = {
       "Content-Type":asset.type, "Cache-Control":"no-cache", "ETag":asset.etag,
       "X-Content-Type-Options":"nosniff", "Referrer-Policy":"same-origin",
-      "Permissions-Policy":"camera=(), microphone=(), geolocation=()"
+      "Permissions-Policy":"camera=(), microphone=(), geolocation=()",
+      "X-Frame-Options":"DENY", "Content-Security-Policy":"frame-ancestors 'none'"
     };
     const validators = (request.headers.get("If-None-Match") || "").split(",").map(value=>value.trim().replace(/^W\//,""));
     if (validators.includes(asset.etag) || validators.includes("*")) return new Response(null,{status:304,headers});

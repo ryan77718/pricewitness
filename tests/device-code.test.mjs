@@ -170,12 +170,19 @@ test("the hosted site with its setting left out and no keys pauses adding rather
   assert.equal((await call("/api/community", {code:"a", body:quote("k1")})).status, 503);
 });
 
-test("the build lays out the pages as plain files for Cloudflare, with the safety headers", () => {
+test("the build lays out the pages as plain files for Cloudflare, with the safety headers", async () => {
   const read = name => readFileSync(new URL("../dist/static/"+name, import.meta.url), "utf8");
   for (const name of ["index.html", "methods.html", "app.js", "device.js", "styles.css"]) assert.ok(read(name).length > 0, name);
   const headers = read("_headers");
-  for (const line of ["X-Content-Type-Options: nosniff", "Referrer-Policy: same-origin", "Permissions-Policy: camera=(), microphone=(), geolocation=()"])
+  for (const line of ["X-Content-Type-Options: nosniff", "Referrer-Policy: same-origin", "Permissions-Policy: camera=(), microphone=(), geolocation=()",
+    "X-Frame-Options: DENY", "Content-Security-Policy: frame-ancestors 'none'"])
     assert.ok(headers.includes(line), line);
+  // The Worker's own copy of the pages (the local preview and tests) carries the same framing headers.
+  const DB = localDatabase(":memory:");
+  const home = await worker.fetch(new Request(origin+"/"), {DB});
+  DB.close();
+  assert.equal(home.headers.get("X-Frame-Options"), "DENY");
+  assert.equal(home.headers.get("Content-Security-Policy"), "frame-ancestors 'none'");
   // The server's own database migrations are not served as pages.
   assert.throws(() => read("0000_community.sql"));
 });

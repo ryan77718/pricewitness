@@ -30,6 +30,6 @@ await rm("dist/static",{recursive:true,force:true});await cp("public/vendor","di
 for(const [name,asset] of Object.entries(assets)){
   await mkdir(dirname("dist/static/"+name),{recursive:true});await writeFile("dist/static/"+name,Buffer.from(asset.body,"base64"));
 }
-await writeFile("dist/static/_headers",["/*","  X-Content-Type-Options: nosniff","  Referrer-Policy: same-origin","  Permissions-Policy: camera=(), microphone=(), geolocation=()",""].join(String.fromCharCode(10)));
+await writeFile("dist/static/_headers",["/*","  X-Content-Type-Options: nosniff","  Referrer-Policy: same-origin","  Permissions-Policy: camera=(), microphone=(), geolocation=()","  X-Frame-Options: DENY","  Content-Security-Policy: frame-ancestors 'none'",""].join(String.fromCharCode(10)));
 await cp(".openai/hosting.json","dist/.openai/hosting.json");await cp("drizzle","dist/.openai/drizzle",{recursive:true});
 console.log("Built PriceWitness with "+Object.keys(assets).length+" assets.");

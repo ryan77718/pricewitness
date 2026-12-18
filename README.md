@@ -49,7 +49,7 @@ Run `npm run build` followed by `npm test`. The running local preview picks up t
 
 ## Hosting on Cloudflare
 
-`wrangler.jsonc` holds the settings: one Worker (`dist/server/index.js`) for the server, the pages served as plain files from `dist/static` (they don't run the Worker, so page views don't count toward the daily request limit), and a D1 database bound as `DB` with the migrations in `drizzle`. The free Workers plan is enough for a pilot.
+`wrangler.jsonc` holds the settings: one Worker (`dist/server/index.js`) for the server, the pages served as plain files from `dist/static` (they don't run the Worker, so page views don't count toward the daily request limit), and a D1 database bound as `DB` with the migrations in `drizzle`. The free Workers plan is enough for a pilot. Every page also carries `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'` (the `_headers` file the build writes, and the Worker's own copy for the local preview), so no other site can show the pages inside a frame.
 
 A new device passes Cloudflare's person check (Turnstile) once, before its first contribution. The site asks for it with a `428` answer and the browser loads Turnstile only then. `REQUIRE_BOT_CHECK` is `yes` in `wrangler.jsonc`; until `TURNSTILE_SITE_KEY` is filled in and `TURNSTILE_SECRET` is saved as a secret, adding stays paused rather than unchecked.
 
@@ -106,7 +106,7 @@ A price check code (for example `clt-grocery-1`) groups reports from one organiz
 
 ## Status
 
-PriceWitness is an early prototype. It runs locally and has no public users yet; the Cloudflare settings are ready but nothing has been deployed. The browser companion is loaded as an unpacked extension. Expect things to change.
+PriceWitness is an early prototype. Since December 2026 a test copy has run on Cloudflare, open only to invited people who sign in through Cloudflare Access; it is not a public launch. Connecting apps is turned off there. The browser companion is loaded as an unpacked extension. Expect things to change.
 
 ## Contact
 
