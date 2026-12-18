@@ -334,6 +334,7 @@ body.home .mast .report-btn {display:none}
 .person-check {margin:0 24px 18px;padding:12px;border:1px solid var(--line);border-radius:4px;background:#fafbf6;font-size:13px;color:var(--muted)}
 body > .person-check {position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:8;margin:0;background:#fff;max-width:92vw}
 .person-check p {margin:0 0 8px}
+.ack-note {color:var(--ink)} .ack-note h3 {margin:0 0 6px;font-size:14px} .ack-note ul {margin:0 0 8px;padding-left:18px} .ack-note .form-actions {justify-content:flex-end;gap:8px}
 /* The You page (look C): stickers sit upright on a plain sheet, with no added outline, shadow or tilt.
    The one hand-drawn mark is the circle round the number that mattered. */
 .you-intro {color:var(--muted)}
