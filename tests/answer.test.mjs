@@ -4,7 +4,7 @@ import {exampleWorker, addExampleStores} from "./example-stores.mjs";
 const {default: worker} = await exampleWorker();
 addExampleStores();
 import {localDatabase} from "../scripts/local-database.mjs";
-import {answerFor,answerWords,sureness,usualRange,whenPhrase,readLink,readWhat,searchPlan,rankMatches,pairWords,readMoney,ordinaryReasons} from "../public/answer.js";
+import {answerFor,answerWords,sureness,usualRange,whenPhrase,readLink,readWhat,searchPlan,rankMatches,thingFor,pairWords,readMoney,ordinaryReasons} from "../public/answer.js";
 import {deviceKey, ownerOf} from "./device.mjs";
 
 const usd = cents => "$" + (cents / 100).toFixed(cents % 100 ? 2 : 0);
@@ -30,8 +30,8 @@ test("the answer says what people saw, in plain words, and never why", () => {
   assert.equal(orange.headline, "Others saw lower prices for the same ride.");
   assert.equal(orange.detail, "You: $36. Most others: $28–$31 (14 people, in the last 2 hours). That's $5–$8 more.");
   const gray = answerWords(stats({people:1, n:1, low:2800, high:2800}), 3600, usd);
-  assert.match(gray.detail, /^Only 1 other person checked this in the last 2 hours\. They saw \$28\./);
-  assert.match(answerWords(stats({people:0, n:0, scope:{kind:"recent", days:30}}), 3600, usd).detail, /^No one else has checked this in the last 30 days\./);
+  assert.match(gray.detail, /^Only 1 other person added a price in the last 2 hours\. They saw \$28\./);
+  assert.match(answerWords(stats({people:0, n:0, scope:{kind:"recent", days:30}}), 3600, usd).detail, /^No one else has added a price for this in the last 30 days\./);
   for (const words of [orange, gray, answerWords(stats(), 2900, usd)])
     assert.doesNotMatch(words.headline + words.detail, /because|scam|target|personal data|algorithm/i);
   assert.equal(whenPhrase(stats({timed:false, earliest:"2026-01-01"}), Date.parse("2026-01-06T12:00:00")), "in the last 6 days");
@@ -210,4 +210,36 @@ test("typing store, item and size finds the item", async t => {
   assert.equal((await find("Example Dairy Stand oat milk 64 oz")).id, dairy.thread);
   // Even when only a single word finds anything, the item with more of the words is first.
   assert.equal((await find("Example Bakery oat milk half gallon")).id, bakery.thread);
+});
+
+test("not enough yet says how many of the prices are the shopper's own", () => {
+  const thing = thingFor("Rides");
+  const none = answerWords(stats({people:0, n:0, mine:2, scope:{kind:"recent", days:30}}), 3600, usd);
+  assert.equal(none.detail, "No one else has added a price for this in the last 30 days. Your 2 prices aren't counted: the check compares yours with other people's. " +
+    "An answer needs prices from at least 3 other people. Ask a friend to check the same " + thing + " and add their price.");
+  const one = answerWords(stats({people:1, n:1, low:2800, high:2800, mine:1}), 3600, usd);
+  assert.equal(one.detail, "Only 1 other person added a price in the last 2 hours. They saw $28. Your price isn't counted: the check compares yours with other people's. " +
+    "An answer needs prices from at least 3 other people. Ask a friend to check the same " + thing + " and add their price.");
+  // With none of their own, nothing is said about "your" prices, and the old "10 seconds" promise is gone.
+  const bare = answerWords(stats({people:0, n:0, mine:0, scope:{kind:"recent", days:30}}), 3600, usd);
+  assert.ok(!bare.detail.includes("Your ") && !bare.detail.includes("10 seconds"), bare.detail);
+});
+
+test("the price check read says how many of the viewer's own prices are in it, and nothing more about them", async t => {
+  const call = fixture(t);
+  const add = (owner, key, amounts) => call("/api/community", owner, {action:"quote", key, title:"Example kettle", merchant:"Example Marketplace", category:"Retail",
+    variant:"1.7 litre", currency:"USD", alias:"", quotes:amounts.map(cents => ({cents, context:"", seen:today()}))});
+  const first = await add("me", "m-1", [98765, 43210]);
+  assert.equal(first.status, 200);
+  assert.equal((await add("x", "x-1", [3333])).status, 200);
+  const read = owner => call("/api/community", owner, null, {mode:"answer", id:first.thread});
+  const mine = await read("me");
+  assert.equal(mine.answer.mine, 2);
+  assert.equal((await read("x")).answer.mine, 1);
+  assert.equal((await read("")).answer.mine, 0);
+  // Their own amounts never come back: only how many.
+  const text = JSON.stringify(mine);
+  assert.ok(!text.includes("98765") && !text.includes("43210"), text);
+  const example = (await call("/api/community", "me", null, {mode:"answer", id:"example-headphones"})).answer;
+  assert.ok(!("mine" in example));
 });

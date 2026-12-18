@@ -294,9 +294,9 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
     }
     const when = whenPhrase(stats);
     // Prices far from the others are left out, so "only 2 other people" would undercount who checked.
-    if (stats.farOff) return `<p class="answer-summary">${(stats.people + stats.farOff).toLocaleString()} people checked this${when ? " " + h(when) : ""}, but their prices are too far apart to compare yet.
+    if (stats.farOff) return `<p class="answer-summary">${(stats.people + stats.farOff).toLocaleString()} people added prices${when ? " " + h(when) : ""}, but their prices are too far apart to compare yet.
       Type your price above anyway: you can add it to help the next person.</p>`;
-    return `<p class="answer-summary">${stats.people ? "Only " + (stats.people === 1 ? "1 other person" : stats.people + " other people") + " checked this" + (when ? " " + h(when) : "") + "." : "No one else has checked this " + h(when || "yet") + "."}
+    return `<p class="answer-summary">${stats.people ? "Only " + (stats.people === 1 ? "1 other person added a price" : stats.people + " other people added prices") + (when ? " " + h(when) : "") + "." : "No one else has added a price for this " + h(when || "yet") + "."}
       Type your price above anyway: you can add it to help the next person.</p>`;
   }
 

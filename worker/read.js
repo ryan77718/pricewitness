@@ -200,7 +200,8 @@ async function readItem(db,owner,id,includeRecords=true) {
   const summary={...asSummary(t),plot:{...plot,edges,farOff:t.farOff||0},evidence,speakup};
   return includeRecords ? {...summary,quotes:quotes.rows,comments:replies.rows,moreQuotes:quotes.more,moreComments:replies.more} : summary;
 }
-// The private price check ("Was I charged fairly?"). This read returns only what other people saw.
+// The private price check ("Was I charged fairly?"). This read returns only what other people saw, and how many of the
+// prices in it are the viewer's own (`mine`), never their amounts.
 // The shopper's own price never reaches the server: their device compares it (public/answer.js).
 // public/methods.html#answer describes these rules in plain words.
 const ANSWER_ROWS = 5000;
@@ -261,7 +262,7 @@ async function readAnswer(db, owner, id) {
       AND period_start>=? AND period_start<=? ORDER BY period_start DESC LIMIT 500`).bind(t.merchant, from, new Date(now).toISOString()));
     const ids = nearby.filter(row=>JSON.stringify(offerKey(JSON.parse(row.offer_spec)))===key).map(row=>row.id).slice(0,40);
     scope = {kind:"window", minutes:lookback};
-    if (!ids.length) return answerStats(t, [], scope);
+    if (!ids.length) return {...answerStats(t, [], scope), mine:0};
     where = "thread IN ("+ids.map(()=>"?").join(",")+")"; args = ids;
   } else {
     const from = new Date(Date.now()-ANSWER_RECENT_DAYS*86400000).toISOString().slice(0,10);
@@ -273,7 +274,8 @@ async function readAnswer(db, owner, id) {
   const rows = await allRows(db.prepare("SELECT cents,owner AS who,tier,seen,observed_at,rowid AS seq FROM observations WHERE "+where+" AND owner<>?"+independent+" ORDER BY coalesce(observed_at,seen) DESC,rowid DESC LIMIT ?")
     .bind(...args, owner, ANSWER_ROWS));
   const people = (await db.prepare("SELECT COUNT(DISTINCT owner) AS n FROM observations WHERE thread=?"+independent).bind(t.id).first()).n;
-  return {...answerStats(t, rows, scope), speakup:await speakUpSummary(db, t.id, people)};
+  const mine = owner ? (await db.prepare("SELECT COUNT(*) AS n FROM observations WHERE "+where+" AND owner=?").bind(...args, owner).first()).n : 0;
+  return {...answerStats(t, rows, scope), mine, speakup:await speakUpSummary(db, t.id, people)};
 }
 // The private You page (words and markup in public/you.js). It is worked out from the shopper's own prices each
 // time it is asked for: nothing is stored, and the answer holds no price, no date, no count of prices and no shopper id.
@@ -339,8 +341,10 @@ async function communityRead(db,owner,url) {
   if(mode==="you") return {you:await readYou(db,owner)};
   if(mode==="answer") return {answer:await readAnswer(db,owner,identifier(p.get("id"))),signedIn:true};
   if(mode==="featured") {
-    const live = await allRows(db.prepare(`SELECT t.id,t.title FROM threads t WHERE EXISTS
-      (SELECT 1 FROM observations o WHERE o.thread=t.id LIMIT 1 OFFSET 1)
+    // The home headline needs prices from two different shoppers (copies of another shopper's proof don't count),
+    // so one shopper's two prices never make it.
+    const live = await allRows(db.prepare(`SELECT t.id,t.title FROM threads t WHERE
+      (SELECT COUNT(DISTINCT o.owner) FROM observations o WHERE o.thread=t.id AND NOT ${copiedSQL("o")})>=2
       ORDER BY t.created DESC,t.id DESC LIMIT 4`));
     const choices = [...live];
     for (const sample of examples) {

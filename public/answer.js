@@ -59,15 +59,18 @@ export function answerWords(stats, cents, format, now = Date.now()) {
   const farOff = stats.farOff || 0;
   if (answer.color === "gray") {
     const others = stats.people, saw = (stats.low === stats.high ? format(stats.low) : format(stats.low) + " to " + format(stats.high));
-    // With prices left out, everyone who checked is still counted, and the answer says how many prices are close together.
-    const seen = !others ? "No one else has checked this " + (when || "yet") + "." :
-      farOff ? who(others + farOff) + " checked this" + (when ? " " + when : "") + ". " + (others === 1 ? "1 of them" : others + " of them") +
+    // With prices left out, everyone who added a price is still counted, and the answer says how many prices are close together.
+    const seen = !others ? "No one else has added a price for this " + (when || "yet") + "." :
+      farOff ? who(others + farOff) + " added prices" + (when ? " " + when : "") + ". " + (others === 1 ? "1 of them" : others + " of them") +
         " saw " + saw + "; " + (farOff === 1 ? "the other saw a price" : "the other " + farOff + " saw prices") + " far from that, left out." :
-      "Only " + (others === 1 ? "1 other person" : others + " other people") + " checked this" + (when ? " " + when : "") + ". " +
+      "Only " + (others === 1 ? "1 other person added a price" : others + " other people added prices") + (when ? " " + when : "") + ". " +
       "They saw " + saw + ".";
+    // The shopper's own prices on the page never count toward the answer (the read leaves them out); it says how many there are.
+    const own = stats.mine >= 1 ? (stats.mine === 1 ? " Your price isn't counted: the check compares yours with other people's." :
+      " Your " + stats.mine + " prices aren't counted: the check compares yours with other people's.") : "";
     return {...answer, label: "Not enough yet", headline: "Not enough prices yet to compare.",
-      detail: seen + " An answer needs at least " + MIN_PEOPLE + " other people" + (farOff ? " with prices close to each other" : "") +
-        ". Ask a friend to check the same " + thing + " now. It takes about 10 seconds."};
+      detail: seen + own + " An answer needs prices from at least " + MIN_PEOPLE + " other people" + (farOff ? ", close to each other" : "") +
+        ". Ask a friend to check the same " + thing + " and add their price."};
   }
   const {range} = answer;
   const count = stats.scope?.kind === "example" ? stats.n + " example prices" : who(stats.people);

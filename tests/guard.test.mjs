@@ -246,6 +246,6 @@ test("the private price check leaves out prices far from the others and says so"
   assert.deepEqual([split.people, split.farOff], [2, 2]);
   const gray = answerWords(split, 500, format);
   assert.equal(gray.color, "gray");
-  assert.ok(gray.detail.startsWith("4 people checked this today. 2 of them saw $10.00; the other 2 saw prices far from that, left out. " +
-    "An answer needs at least 3 other people with prices close to each other."), gray.detail);
+  assert.ok(gray.detail.startsWith("4 people added prices today. 2 of them saw $10.00; the other 2 saw prices far from that, left out. " +
+    "An answer needs prices from at least 3 other people, close to each other."), gray.detail);
 });
