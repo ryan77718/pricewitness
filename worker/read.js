@@ -40,6 +40,10 @@ function asSummary(row) {
   const percent = gapLow > 0 ? Math.round((gapHigh-gapLow)/gapLow*100) : null;
   return {...row, gapLow, gapHigh, farOff:row.farOff||0, percent, saved:!!row.saved, liked:!!row.liked};
 }
+// Other people see when an item was started only to the hour, and a price check's start (its first price's minute) too.
+// A clock window's start stays: it names the window every price in the item belongs to (methods page, Privacy).
+const publicThread = t => ({...t, created: t.created ? hourStart(t.created) : t.created,
+  period_start: t.period_start && t.period_minutes === 0 ? hourStart(t.period_start) : t.period_start});
 async function sampleSummaries(db, owner) {
   const ids = examples.map(e=>e.id);
   const slots = ids.map(()=>"?").join(",");
@@ -100,7 +104,8 @@ async function readBoard(db,owner,params) {
   const threads=[...real.map(asSummary),...matching].sort(rank).slice(pageStart,pageStart+BOARD_SIZE);
   const total=liveCount.n+matching.length;
   // signedIn is always true: anyone can add a price, with no account (see shopperId in api.js).
-  return {threads,total,exampleCount:matching.length,next:offset+threads.length<total?offset+threads.length:null,signedIn:true};
+  // Times are rounded after sorting and slicing, so paging doesn't move.
+  return {threads:threads.map(publicThread),total,exampleCount:matching.length,next:offset+threads.length<total?offset+threads.length:null,signedIn:true};
 }
 function sampleDistribution(t) {
   const values=t.quotes.map(q=>q.cents).sort((a,b)=>a-b);
@@ -158,7 +163,8 @@ async function getRecordPage(db, owner, id, kind, offset, sample, band=null) {
       [owner,id,...(band||[])]];
   const rows=await allRows(db.prepare(query).bind(...args,RECORDS_PER_PAGE+1,offset));
   const page=rows.slice(0,RECORDS_PER_PAGE);
-  return {rows:kind==="comments"?page:page.map(publicSighting),more:rows.length>RECORDS_PER_PAGE};
+  // Other people see a comment's time only to the hour; its author sees the exact time.
+  return {rows:kind==="comments"?page.map(r=>r.own?r:{...r,created:hourStart(r.created)}):page.map(publicSighting),more:rows.length>RECORDS_PER_PAGE};
 }
 // The lowest and highest prices in the gap, so the price tags match the "$X apart" headline.
 async function endpointReports(db,owner,t,sample) {
@@ -197,7 +203,7 @@ async function readItem(db,owner,id,includeRecords=true) {
     sample?null:evidenceSummary(db,t),
     sample?null:speakUpSummary(db,t.id,t.shoppers)
   ]);
-  const summary={...asSummary(t),plot:{...plot,edges,farOff:t.farOff||0},evidence,speakup};
+  const summary={...publicThread(asSummary(t)),plot:{...plot,edges,farOff:t.farOff||0},evidence,speakup};
   return includeRecords ? {...summary,quotes:quotes.rows,comments:replies.rows,moreQuotes:quotes.more,moreComments:replies.more} : summary;
 }
 // The private price check ("Was I charged fairly?"). This read returns only what other people saw, and how many of the
@@ -225,7 +231,7 @@ function answerStats(t, all, scope) {
   const rows = everyone.filter(r=>!farFromMiddle(r.cents, middle, everyone.length));
   const cents = rows.map(r=>r.cents).sort((a,b)=>a-b), n = cents.length, people = n, farOff = everyone.length - n;
   const stats = {id:t.id, title:t.title, merchant:t.merchant, category:t.category, variant:t.variant, currency:t.currency,
-    market:t.market||"", period_start:t.period_start||null, period_minutes:t.period_minutes||null, campaign:t.campaign||"",
+    market:t.market||"", period_start:t.period_start ? (t.period_minutes === 0 ? hourStart(t.period_start) : t.period_start) : null, period_minutes:t.period_minutes||null, campaign:t.campaign||"",
     offer_spec:t.offer_spec||null, examples:!!t.examples, scope, n, people, farOff, proof:rows.filter(r=>r.tier>0).length,
     timed:n>0 && rows.every(r=>r.observed_at)};
   if (!n) return stats;
