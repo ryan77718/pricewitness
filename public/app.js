@@ -45,6 +45,8 @@ const feedPanel=createFeedPanel({dialog,show,field,button,h,requireAccess,openRe
 const check=createCheck({dialog,show,h,request,requireAccess,toast,
   openDetail:id=>openDetail(id),
   openYou:()=>profile(),
+  // "Add a price" from the home page: the item picked takes the shopper's price (the same form as "Add a price" on an item).
+  addTo:t=>share(t,true),
   afterAdd:()=>Promise.all([refresh(),refreshFeature()]).catch(()=>{}),
   // Nothing matched: start a new comparison with what the shopper typed, pasted or shared.
   startNew:what=>{
@@ -434,6 +436,7 @@ document.addEventListener("click",async e=>{
         }
         return check.find("");
       }
+      case "add-price":return check.find($("#door-input").value.trim(),{intent:"add"});
       case "check-item":return await check.answer(id);
       case "phone-share":return check.phoneHelp();
       case "pick-image":return check.pickImage(b.dataset.kind);
@@ -523,7 +526,7 @@ document.addEventListener("submit",async e=>{
   }
   if(!requireAccess())return;
   const submit=form.querySelector("button[type=submit]");if(submit.disabled)return;
-  submit.disabled=true;const error=form.querySelector(".error-text");error.textContent="";
+  submit.disabled=true;const label=submit.innerHTML;submit.textContent=form.id==="comment-form"?"Posting…":"Adding…";const error=form.querySelector(".error-text");error.textContent="";
   try{
     if(form.id==="quote-form"){
       const quote=async n=>({cents:Math.round(Number(values["amount"+n])*100),context:values["context"+n],seen:values["seen"+n],
@@ -539,7 +542,7 @@ document.addEventListener("submit",async e=>{
       await request(null,{action:"comment",key:formKey,thread:id,body:values.body,alias:savedAlias()});
       await refresh();await openDetail(id,"comments");
     }
-  } catch(err){error.textContent=err.message||"Couldn’t save. Try again."}finally{submit.disabled=false}
+  } catch(err){error.textContent=err.message||"Couldn’t save. Try again."}finally{submit.disabled=false;submit.innerHTML=label}
 });
 let feedRevision,checkingFeed=false;
 async function checkLocalUpdates() {

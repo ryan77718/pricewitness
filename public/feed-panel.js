@@ -73,7 +73,7 @@ export function createFeedPanel({dialog,show,field,button,h,requireAccess,openRe
       event.preventDefault();
       const submit=form.querySelector("[type=submit]"),out=form.querySelector(".error-text");
       if(submit.disabled)return;
-      submit.disabled=true;out.textContent="";
+      submit.disabled=true;const label=submit.innerHTML;submit.textContent=posting?"Adding…":"Connecting…";out.textContent="";
       try {
         const values=Object.fromEntries(new FormData(form));
         const data={action:intent,spec:locked?spec:{...values,provider:spec.provider},context:values.context,campaign:locked?raw.campaign||"":values.campaign||""};
@@ -94,7 +94,7 @@ export function createFeedPanel({dialog,show,field,button,h,requireAccess,openRe
         // This key already holds another add of theirs (a lost reply, then a change): not added, and the next press is a new add.
         if(posting&&e.status===409){key=crypto.randomUUID();out.textContent=addWords.none}
         else out.textContent=e.message;
-      } finally{submit.disabled=false}
+      } finally{submit.disabled=false;submit.innerHTML=label}
     };
   }
   function connectionReady(token,provider) {

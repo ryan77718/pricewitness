@@ -4,7 +4,7 @@ import {price} from "./data.js";
 import {windowLabel} from "./markets.js";
 import {shopperStates} from "./evidence.js";
 import {icon} from "./icons.js";
-import {answerFor,answerWords,sureness,ordinaryReasons,recheckKinds,pairWords,readMoney,readWhat,searchPlan,thingFor,usualRange,whenPhrase,farOffWords,MIN_PEOPLE} from "./answer.js";
+import {answerFor,answerWords,sureness,ordinaryReasons,recheckKinds,pairWords,readMoney,readWhat,searchPlan,rankMatches,thingFor,usualRange,whenPhrase,farOffWords,MIN_PEOPLE} from "./answer.js";
 import {problemFor,moneyBack,onTheRecord,rightsFor,captions,cardLines} from "./speak.js";
 import {drawCard,cardBlob,shareCard} from "./share-card.js";
 import {readScreen,priceChoices,productCode,noticeWords} from "./read-text.js";
@@ -74,7 +74,7 @@ export function addedNote({copy, addedCents, cents}, format) {
   return copy ? addWords.copy : addWords.kept;
 }
 
-export function createCheck({dialog,show,h,request,requireAccess,openDetail,openYou,startNew,afterAdd,toast}) {
+export function createCheck({dialog,show,h,request,requireAccess,openDetail,openYou,startNew,addTo,afterAdd,toast}) {
   let generation = 0, current = null, lastFind = null;
   const live = element => dialog.open && !!element && dialog.contains(element);
   const formatter = currency => cents => price(cents,currency);
@@ -95,9 +95,12 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
     if (extras.provider && !what.provider) Object.assign(what,{provider:extras.provider,site:extras.site||extras.provider});
     if (extras.cents != null && what.cents == null) what.cents = extras.cents;
     const source = extras.source || (what.link ? "link" : "typed");
+    // Opened from the home page's "Add a price": the same search, but picking an item opens the add form, not the check.
+    const adding = extras.intent === "add";
     lastFind = {text, extras, what, cents: what.cents};
     const shown = prefilled || shared ? [what.site, what.name || what.code].filter(Boolean).join(" ") : text || what.provider;
-    show("Check a price", `<p class="side-sub">Find the same thing other people checked, then see how your price compares. Your price stays on your device.</p>
+    show(adding ? "Add a price" : "Check a price", `<p class="side-sub">${adding ? "Find the item first, so your price joins other people's. If it isn't here yet, you can start it." :
+      "Find the same thing other people checked, then see how your price compares. Your price stays on your device."}</p>
       <form class="find-form" id="find-form" role="search">
         <label class="field" for="find-what">What did you buy?</label>
         <div class="find-row"><input id="find-what" name="what" value="${h(shown)}" maxlength="2000" autocomplete="off" placeholder="Paste a link, or type the store and item">
@@ -113,7 +116,7 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
       event.preventDefault();
       const value = form.elements.what.value.trim();
       // What was read or shared carries over while the shopper only changes the search words.
-      find(value, value ? {...extras, read:undefined, provider:what.provider, site:what.site, cents:lastFind.cents, refined:true} : {});
+      find(value, value ? {...extras, read:undefined, provider:what.provider, site:what.site, cents:lastFind.cents, refined:true} : (adding ? {intent:"add"} : {}));
     };
     dialog.querySelector("#find-read").innerHTML = readout(what, extras);
     if (!text && !prefilled && !what.provider) {form.elements.what.focus(); return;}
@@ -205,11 +208,14 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
     const out = dialog.querySelector("#find-results");
     out.innerHTML = '<p class="muted" role="status">Looking…</p>';
     let found = [], used = "";
+    const plan = searchPlan(what), adding = lastFind?.extras?.intent === "add";
     try {
-      for (const q of searchPlan(what)) {
+      for (const q of plan) {
         const data = await request({mode:"board",view:"feed",category:"All",q,sort:"newest",offset:0});
         if (stamp !== generation || !live(out)) return;
-        if (data.threads.length) {found = latestWindows(data.threads); used = q; break;}
+        // Adding: examples can't take prices, so they aren't offered.
+        const usable = latestWindows(data.threads).filter(t => !adding || !t.examples);
+        if (usable.length) {found = rankMatches(usable, what); used = q; break;}
       }
     } catch (error) {
       if (stamp === generation && live(out)) out.innerHTML = '<p class="error-text">' + h(error.message) + "</p>";
@@ -219,13 +225,14 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
       <span class="match-name">${h(t.title)}</span><span class="match-meta">${h(t.merchant)} · ${h(t.variant)}${t.market ? " · " + h(t.market) : ""}</span>
       <small>${t.period_start && !t.campaign ? "Latest prices: " + h(windowLabel(t.period_start,t.period_minutes)) : t.count.toLocaleString() + " " + (t.count === 1 ? "price" : "prices")}${t.campaign ? " · Price check " + h(t.campaign) : ""}${t.examples ? " · Example, not real prices" : ""}</small>
       ${icon("arrow-right",16)}</button></li>`;
-    const none = `<div class="match-none"><p><strong>${found.length ? "Not here?" : "We couldn't find this yet."}</strong> Start a new comparison with your price. It will be the first one, shown without your name.</p>
+    const none = `<div class="match-none"><p><strong>${found.length ? "Not here?" : "We couldn't find this yet."}</strong> Start a new comparison with your price. Yours will be the first price there.</p>
       <button type="button" class="small-btn" data-check="new">${icon("plus",14)}Start a new comparison</button></div>`;
-    out.innerHTML = (found.length ? `<h3>Which one matches what you saw?</h3><p class="form-note">Showing results for “${h(used)}”. Pick the one with the same details.</p>
+    out.innerHTML = (found.length ? `<h3>Which one matches what you saw?</h3><p class="form-note">${used !== plan[0] ? "No item had all your words. " : ""}Showing results for “${h(used)}”. Pick the one with the same details.</p>
       <ul class="match-list">${found.map(pick).join("")}</ul>` : '<p class="muted">' + (what.link ? "No one has added this item yet." : "Try fewer words, like the store and the item.") + "</p>") + none;
     out.dataset.source = source;
     out.dataset.cents = what.cents ?? "";
     lastFind.what = what;
+    lastFind.found = found;
   }
 
   // Step 2: the answer.
@@ -416,6 +423,8 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
     try {sessionStorage.removeItem(PENDING_KEY)} catch {}
     const error = dialog.querySelector(pair ? "#pair-result" : "#add-error");
     button.disabled = true;
+    const label = button.innerHTML;
+    button.textContent = "Adding…";
     const prices = [];
     // What was read (fees, total, was-price, notice, proof) belongs to the first price only.
     if (!pair || !c.added) prices.push({cents:c.cents, at:c.seenAt, conditions:conditionsFor(pair ? recheckKinds[pair.kind].conditions[0] : {}), evidence:readEvidence()});
@@ -448,6 +457,7 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
         button.disabled = false;
         if (current === c && live(error)) error.insertAdjacentHTML("beforeend",'<p class="error-text">' + h(outcome.message) + "</p>");
         else toast(outcome.message);
+        button.innerHTML = label;
         return;
       }
       remember(STATE_KEY,c.state);
@@ -462,6 +472,7 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
       toast(!outcome.all ? addWords.oneOfTwo : prices.length > 1 ? "Both prices added. Thank you." : "Your price was added. Thank you.");
     } catch (e) {
       button.disabled = false;
+      button.innerHTML = label;
       if (current === c && live(error)) error.insertAdjacentHTML("beforeend",'<p class="error-text">' + h(e.message) + "</p>");
       else toast(e.message);
     }
@@ -673,6 +684,8 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
     const act = b.dataset.check;
     if (act === "find") return find(lastFind?.text || "",lastFind?.extras || {});
     if (act === "pick") {
+      // From "Add a price": the item picked takes the shopper's price, with no check first.
+      if (lastFind?.extras?.intent === "add") {const t = lastFind.found?.find(x => x.id === b.dataset.id); if (t) return addTo(t);}
       const out = dialog.querySelector("#find-results");
       const extras = lastFind?.extras || {};
       return answer(b.dataset.id,{cents:lastFind?.cents ?? null,source:out.dataset.source,seenAt:extras.seenAt,evidence:extras.evidence,
