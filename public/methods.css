@@ -27,3 +27,4 @@
 .methods .short-version {border:1px solid #cbd0c1;background:#f3f5ee;border-radius:6px;padding:16px 20px;margin:18px 0 8px}
 .methods .short-version h2 {margin:0 0 8px;font-size:20px}
 .methods .short-version ul {margin:0}
+.owner-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.owner-row p{margin:4px 0}

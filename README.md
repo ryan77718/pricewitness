@@ -62,6 +62,16 @@ First deployment, with Cloudflare's command-line tool (`npx wrangler`):
 
 Apply new migrations (step 2) before deploying code that needs them.
 
+## Owner tools
+
+The site's owner can remove a price, a comment or a whole item, and show again a comment hidden by reports, at `/owner` (`public/owner.html`, `public/owner.js`), which calls `/api/owner` (`worker/owner.js`). The page lists the newest 100 of each, with times to the hour and no device codes.
+
+How the owner is recognised: every request that passes Cloudflare Access carries a token signed by Cloudflare (header `Cf-Access-Jwt-Assertion`, and the same token in the cookie `CF_Authorization`). The Worker checks that the token is signed by the Access team's public key, is for this application, has not expired and names an email listed in `OWNER_EMAILS`. Invited people pass the same sign-in, but their email isn't the owner's, so they are refused ("This page is only for the site's owner."). With any setting empty, or no Access in front of the site, nobody is the owner: if the login gate is ever removed, the owner page simply stops working.
+
+Three settings in `wrangler.jsonc` hold the owner's details and are left empty in the committed file: `OWNER_EMAILS` (comma-separated), `ACCESS_TEAM` (the team domain ending in `.cloudflareaccess.com`) and `ACCESS_AUD` (the Access application's audience tag). Put the real values only in an uncommitted copy used for deploying. The local preview has no Access, so it needs `PW_OWNER_LOCAL=yes` (`scripts/preview.mjs`) to make its visitor the owner; this works only with no `ASSETS` binding and at 127.0.0.1.
+
+A removal by the owner leaves the same traces as a shopper's own: a note that keeps counting toward the sender's daily limit for the rest of the day (`removed_recently`), the price's fingerprint in the public daily list, and the receipts that stop a resent app event from bringing a price back. Examples can't be removed.
+
 ## Comparison model
 
 ### Connected local prices

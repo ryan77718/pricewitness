@@ -23,7 +23,9 @@ const port=Number(process.env.PORT||4387);
 // The person check is off locally. To try it, set PW_REQUIRE_BOT_CHECK=yes with Cloudflare's published Turnstile
 // test keys in PW_TURNSTILE_SITE_KEY and PW_TURNSTILE_SECRET.
 const env={DB,...(process.env.PW_REQUIRE_BOT_CHECK?{REQUIRE_BOT_CHECK:process.env.PW_REQUIRE_BOT_CHECK,
-  TURNSTILE_SITE_KEY:process.env.PW_TURNSTILE_SITE_KEY,TURNSTILE_SECRET:process.env.PW_TURNSTILE_SECRET}:{})};
+  TURNSTILE_SITE_KEY:process.env.PW_TURNSTILE_SITE_KEY,TURNSTILE_SECRET:process.env.PW_TURNSTILE_SECRET}:{}),
+  // PW_OWNER_LOCAL=yes makes this local preview's visitor the owner (worker/owner.js), for trying the owner page.
+  ...(process.env.PW_OWNER_LOCAL==="yes"?{OWNER_LOCAL:"yes"}:{})};
 // The large reader files in public/vendor are copied to dist/static by the build and served here as plain files.
 const staticRoot=resolve("dist/static"),staticTypes={".js":"text/javascript; charset=utf-8",".wasm":"application/wasm",".gz":"application/octet-stream",".txt":"text/plain; charset=utf-8"};
 async function serveStatic(req,res){

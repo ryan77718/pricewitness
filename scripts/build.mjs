@@ -18,7 +18,7 @@ const extension=await companionZip();
 assets["price-companion.zip"]={type:"application/zip",etag:'"'+createHash("sha256").update(extension).digest("hex")+'"',body:extension.toString("base64")};
 const shared=[providers.toString("utf8"),...await Promise.all(["data","markets","share-draft","evidence"].map(name=>readFile("public/"+name+".js","utf8")))];
 const data=shared.join("\n").replace(/^export /gm,"").replace(/^import .*?;\r?$/gm,"");
-const api = (await Promise.all(["examples","api","read","feeds","evidence"].map(name=>readFile("worker/"+name+".js","utf8")))).join("\n");
+const api = (await Promise.all(["examples","api","read","feeds","evidence","owner"].map(name=>readFile("worker/"+name+".js","utf8")))).join("\n");
 const runtime=await readFile("worker/router.js","utf8");
 await mkdir("dist/server",{recursive:true});await mkdir("dist/.openai",{recursive:true});
 const staging = "dist/server/build-" + process.pid + ".tmp";
