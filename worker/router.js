@@ -1,7 +1,9 @@
 export default {
   async fetch(request,env) {
     const path = new URL(request.url).pathname;
-    if(path==="/share-price" && request.method==="POST") return shareRedirect(request);
+    // A phone share that reaches the server (no share helper on the phone yet, or the sign-in page sent the person
+    // here) is never read: the page opens an empty price check. The helper on the phone reads shares (public/share-worker.js).
+    if(path==="/share-price") return new Response(null,{status:303,headers:{Location:new URL("/#share=1",request.url).href,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
     if(path==="/api/local-updates" && request.method==="GET") {
       const row=await env.DB.prepare("SELECT COALESCE(MAX(rowid),0) AS revision FROM local_price_events").first();
       return Response.json(row,{headers:{"Cache-Control":"public, max-age=5"}});

@@ -8,7 +8,7 @@ The home page opens with **Check a price**. A shopper pastes a link or types the
 
 When nothing matches, the shopper starts a new comparison. The form asks only for what it needs (the store, the item with its size, and the price, plus the area for local offers); everything else folds under **Add details**. `public/markets.js` marks which details a store's form can skip (`variantOptional`, `optional: true`), and the Worker accepts those blank. Labelled examples also show the **What can I do?** steps, with nothing counted and sharing turned off.
 
-Links are read on the device for the store, item number and product name; the store's site is never visited. An iPhone Share shortcut can open `/#check=` followed by the URL-encoded shared text. Text after the `#` never reaches the server and is cleared from the address right away. The Android share target sends the store and a single price the same way.
+Links are read on the device for the store, item number and product name; the store's site is never visited. An iPhone Share shortcut can open `/#check=` followed by the URL-encoded shared text. Text after the `#` never reaches the server and is cleared from the address right away. On Android, the installed app's share helper (`public/share-worker.js`, a service worker) reads a share on the phone and keeps only the store and a single price, which it hands to the page after the `#` the same way. A share that reaches the server instead (no helper yet) is not read: the server opens an empty price check (`/#share=1`).
 
 ## Reading for the shopper
 

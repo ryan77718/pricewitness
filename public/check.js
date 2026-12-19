@@ -664,7 +664,7 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
 
   function phoneHelp() {
     const example = new URL("/",location.origin).href + "#check=";
-    show("Share prices from your phone",`<p class="side-sub">Share a price straight from a store's app or website to PriceWitness. What you share stays on your phone until you choose to add it.</p>
+    show("Share prices from your phone",`<p class="side-sub">Share a price straight from a store's app or website to PriceWitness. What you share is read on your phone, and nothing is added until you choose to add it.</p>
       <h3>Android</h3><ol class="privacy-list"><li>Open this site in Chrome. Tap the ⋮ menu, then <strong>Install app</strong> (or <strong>Add to Home screen</strong>).</li>
       <li>In any app, tap <strong>Share</strong>, then <strong>PriceWitness</strong>.</li></ol>
       <h3>iPhone: make a Share shortcut once</h3><p class="side-sub">It takes about 2 minutes, in Apple's free Shortcuts app.</p>

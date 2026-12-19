@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {markets} from "../public/markets.js";
-import {sharedDraft} from "../public/share-draft.js";
+import {sharedDraft, shareRedirect} from "../public/share-draft.js";
 import siteWorker from "../dist/server/index.js";
 import {readFileSync} from "node:fs";
 import {exampleStores, exampleWorker, addExampleStores} from "./example-stores.mjs";
@@ -13,7 +13,7 @@ import {deviceKey, ownerOf} from "./device.mjs";
 test("phone shares create a private price draft and discard paths, addresses and order numbers",async()=>{
   async function share(input) {
     const req=new Request("https://example.test/share-price",{method:"POST",body:new URLSearchParams(input)});
-    const res=await worker.fetch(req,{});
+    const res=await shareRedirect(req);
     assert.equal(res.status,303);
     return new URL(res.headers.get("location"));
   }

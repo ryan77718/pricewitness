@@ -16,7 +16,7 @@ const providers=await readFile("companion/providers.js");
 assets["companion/providers.js"]={type:types[".js"],etag:'"'+createHash("sha256").update(providers).digest("hex")+'"',body:providers.toString("base64")};
 const extension=await companionZip();
 assets["price-companion.zip"]={type:"application/zip",etag:'"'+createHash("sha256").update(extension).digest("hex")+'"',body:extension.toString("base64")};
-const shared=[providers.toString("utf8"),...await Promise.all(["data","markets","share-draft","evidence"].map(name=>readFile("public/"+name+".js","utf8")))];
+const shared=[providers.toString("utf8"),...await Promise.all(["data","markets","evidence"].map(name=>readFile("public/"+name+".js","utf8")))];
 const data=shared.join("\n").replace(/^export /gm,"").replace(/^import .*?;\r?$/gm,"");
 // The phone's share helper (a service worker) is built as one classic script from share-worker.js and its imports.
 // A classic service worker's script is fetched with the site's cookies, so it loads behind a sign-in such as
