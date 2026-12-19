@@ -18,6 +18,12 @@ const extension=await companionZip();
 assets["price-companion.zip"]={type:"application/zip",etag:'"'+createHash("sha256").update(extension).digest("hex")+'"',body:extension.toString("base64")};
 const shared=[providers.toString("utf8"),...await Promise.all(["data","markets","share-draft","evidence"].map(name=>readFile("public/"+name+".js","utf8")))];
 const data=shared.join("\n").replace(/^export /gm,"").replace(/^import .*?;\r?$/gm,"");
+// The phone's share helper (a service worker) is built as one classic script from share-worker.js and its imports.
+// A classic service worker's script is fetched with the site's cookies, so it loads behind a sign-in such as
+// Cloudflare Access. Chrome fetched the module version without the cookie and got the sign-in page.
+const helperParts=[providers.toString("utf8"),...await Promise.all(["markets","share-draft","share-worker"].map(name=>readFile("public/"+name+".js","utf8")))];
+const helper=Buffer.from("// Built by scripts/build.mjs from companion/providers.js and public/markets.js, share-draft.js and share-worker.js.\n(()=>{\n"+helperParts.join("\n").replace(/^export /gm,"").replace(/^import .*?;\r?$/gm,"")+"\n})();\n");
+assets["share-worker.js"]={type:types[".js"],etag:'"'+createHash("sha256").update(helper).digest("hex")+'"',body:helper.toString("base64")};
 const api = (await Promise.all(["examples","api","read","feeds","evidence","owner"].map(name=>readFile("worker/"+name+".js","utf8")))).join("\n");
 const runtime=await readFile("worker/router.js","utf8");
 await mkdir("dist/server",{recursive:true});await mkdir("dist/.openai",{recursive:true});

@@ -51,6 +51,8 @@ Run `npm run build` followed by `npm test`. The running local preview picks up t
 
 `wrangler.jsonc` holds the settings: one Worker (`dist/server/index.js`) for the server, the pages served as plain files from `dist/static` (they don't run the Worker, so page views don't count toward the daily request limit), and a D1 database bound as `DB` with the migrations in `drizzle`. The free Workers plan is enough for a pilot. Every page also carries `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'` (the `_headers` file the build writes, and the Worker's own copy for the local preview), so no other site can show the pages inside a frame.
 
+Behind a sign-in such as Cloudflare Access, the browser fetches what the installed phone app needs with the sign-in cookie: the manifest link has `crossorigin="use-credentials"`, and the build turns `share-worker.js` and its imports (`share-draft.js`, `markets.js`, `companion/providers.js`) into one classic script, because Chrome fetched the module version without the cookie.
+
 A new device passes Cloudflare's person check (Turnstile) once, before its first contribution. The site asks for it with a `428` answer and the browser loads Turnstile only then. `REQUIRE_BOT_CHECK` is `yes` in `wrangler.jsonc`; until `TURNSTILE_SITE_KEY` is filled in and `TURNSTILE_SECRET` is saved as a secret, adding stays paused rather than unchecked.
 
 First deployment, with Cloudflare's command-line tool (`npx wrangler`):

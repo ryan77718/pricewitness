@@ -627,7 +627,8 @@ if(await openShared()) {
 } else if(requested)await openDetail(requested);
 else if(startUrl.searchParams.get("view")==="feeds")await feedPanel.open();
 else if(startUrl.searchParams.get("view")==="you")await profile();
-if("serviceWorker" in navigator)navigator.serviceWorker.register("/share-worker.js",{type:"module"}).catch(()=>{});
+// The share helper is a classic script (scripts/build.mjs), so fetching it carries the sign-in cookie.
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/share-worker.js").catch(()=>{});
 // A few weeks after someone speaks up, the home page asks (on this device only) whether they got money back.
 function showFollowUp(){
   const due=check.dueFollowUp(),box=$("#follow-up");
