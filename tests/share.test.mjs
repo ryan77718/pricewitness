@@ -25,6 +25,8 @@ test("the share helper is one classic script that reads a share on the phone", a
   const priced = await share({title: "A private order", text: "$12.45 · 123 Test St"});
   assert.equal(priced.hash, "#share=1&cents=1245");
   assert.equal(priced.search, "");
+  // A long share is read in part on the phone, never refused with a bare error page.
+  assert.equal((await share({text: "$12.45 " + "x".repeat(9000)})).hash, "#share=1&cents=1245");
   // A store from the site's own list, shared as a link with no price (no real store name beside a made-up price).
   const [store, [, domain]] = Object.entries(providerDirectory)[0];
   assert.equal(new URLSearchParams((await share({url: "https://www." + domain + "/p/private?order=secret"})).hash.slice(1)).get("provider"), store);

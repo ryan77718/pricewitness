@@ -28,9 +28,8 @@ export function sharedDraft(form) {
 
 export async function shareRedirect(request) {
   if(!request.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded"))return new Response("Expected a text or link share.",{status:415});
-  if(Number(request.headers.get("Content-Length"))>8192)return new Response("Share is too long.",{status:413});
+  // This runs on the phone, in the share helper. A long share isn't refused: sharedDraft reads its first 8,192 characters.
   const text=await request.text();
-  if(text.length>8192)return new Response("Share is too long.",{status:413});
   const url=new URL("/",request.url);url.hash=sharedDraft(new URLSearchParams(text)).toString();
   return new Response(null,{status:303,headers:{Location:url.href,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
 }

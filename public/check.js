@@ -119,7 +119,11 @@ export function createCheck({dialog,show,h,request,requireAccess,openDetail,open
       find(value, value ? {...extras, read:undefined, provider:what.provider, site:what.site, cents:lastFind.cents, refined:true} : (adding ? {intent:"add"} : {}));
     };
     dialog.querySelector("#find-read").innerHTML = readout(what, extras);
-    if (!text && !prefilled && !what.provider) {form.elements.what.focus(); return;}
+    if (!text && !prefilled && !what.provider) {
+      // A phone share that brought no store we know (or was lost at the sign-in) says so, as the iPhone path does.
+      if (shared) dialog.querySelector("#find-read").insertAdjacentHTML("beforeend", '<p class="read-facts">' + "We couldn't tell the store or item from what you shared. Type the store and item above." + "</p>");
+      form.elements.what.focus(); return;
+    }
     if (!searchPlan(what).length) {
       dialog.querySelector("#find-read").insertAdjacentHTML("beforeend", '<p class="read-facts">' + (prefilled ?
         "We couldn't tell the store or item from this. Type the store and item above." :
